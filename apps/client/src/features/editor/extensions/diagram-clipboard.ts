@@ -7,10 +7,21 @@ import {
   getEditorUploadTarget,
   uploadTargetKey,
 } from "@/features/editor/utils/upload-target";
+import {
+  getDiagramTypes,
+  isDiagramType,
+} from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 const CUT_STORAGE = "docmost-diagram-cut";
 const CUT_ATTRIBUTE = "data-docmost-diagram-cut";
-const DIAGRAM_ELEMENTS = 'div[data-type="drawio"], div[data-type="excalidraw"]';
+
+function getDiagramElementsSelector() {
+  ensureBuiltinDiagramPlugins();
+  return getDiagramTypes()
+    .map((type) => `div[data-type="${type}"]`)
+    .join(", ");
+}
 
 type CutDiagram = {
   type: string;
@@ -57,7 +68,8 @@ function takeCut(owner: string, inserted: Map<number, Node>) {
 }
 
 function isDiagram(node: Node) {
-  return node.type.name === "drawio" || node.type.name === "excalidraw";
+  ensureBuiltinDiagramPlugins();
+  return isDiagramType(node.type.name);
 }
 
 export const DiagramClipboard = Extension.create({
@@ -94,13 +106,14 @@ export const DiagramClipboard = Extension.create({
 
               const { dom, text } = view.serializeForClipboard(slice);
               const transfers: DiagramCut["diagrams"] = {};
-              dom
-                .querySelectorAll(DIAGRAM_ELEMENTS)
-                .forEach((element, index) => {
+              const selector = getDiagramElementsSelector();
+              if (selector) {
+                dom.querySelectorAll(selector).forEach((element, index) => {
                   const token = uuid7();
                   element.setAttribute(CUT_ATTRIBUTE, token);
                   transfers[token] = diagrams[index];
                 });
+              }
               event.clipboardData.clearData();
               event.clipboardData.setData("text/html", dom.innerHTML);
               event.clipboardData.setData("text/plain", text);

@@ -1,4 +1,8 @@
-import { buildTree, getSafePageTitle } from './utils';
+import {
+  buildTree,
+  getSafePageTitle,
+  updateAttachmentUrlsToLocalPaths,
+} from './utils';
 
 const page = (title: string, parentPageId: string | null = null) =>
   ({ id: title, slugId: title, title, parentPageId }) as any;
@@ -49,4 +53,37 @@ describe('buildTree', () => {
       `${'x'.repeat(251)} (1)`,
     ]);
   });
+});
+
+describe('updateAttachmentUrlsToLocalPaths', () => {
+  it.each(['drawio', 'excalidraw', 'mindmap'])(
+    'updates %s diagram src and title from attachment metadata',
+    (diagramType) => {
+      const attachmentId = '0195f9d2-7d3e-7b1a-9c3f-1a2b3c4d5e6f';
+      const fileName = `Org Chart.${diagramType}.svg`;
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: diagramType,
+            attrs: {
+              src: `/api/files/${attachmentId}/old.svg?v=2`,
+              title: 'old.svg',
+              attachmentId,
+            },
+          },
+        ],
+      };
+
+      const updated = updateAttachmentUrlsToLocalPaths(
+        doc,
+        new Map([[attachmentId, { fileName }]]),
+      );
+
+      expect(updated.content[0].attrs).toMatchObject({
+        title: fileName,
+        src: `files/${attachmentId}/${encodeURIComponent(fileName)}?v=2`,
+      });
+    },
+  );
 });

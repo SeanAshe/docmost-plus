@@ -66,8 +66,7 @@ import { lightboxRequestAtom } from "@/features/editor/atoms/editor-atoms";
 import ImageMenu from "@/features/editor/components/image/image-menu.tsx";
 import VideoMenu from "@/features/editor/components/video/video-menu.tsx";
 import PdfMenu from "@/features/editor/components/pdf/pdf-menu.tsx";
-import ExcalidrawMenu from "@/features/editor/components/excalidraw/excalidraw-menu-lazy";
-import DrawioMenu from "@/features/editor/components/drawio/drawio-menu";
+import { DiagramPluginMenus } from "@/features/editor/plugins/diagram-plugin-menu";
 import { IntegrationPasteMenu } from "@/features/editor/components/integration-link/integration-paste-menu.tsx";
 import { LinkPasteMenu } from "@/features/editor/components/link-preview/link-paste-menu.tsx";
 import LightboxView, {
@@ -527,8 +526,7 @@ export default function TemplateEditor() {
             <ImageMenu editor={editor} />
             <VideoMenu editor={editor} />
             <PdfMenu editor={editor} />
-            <ExcalidrawMenu editor={editor} />
-            <DrawioMenu editor={editor} />
+            <DiagramPluginMenus editor={editor} />
             <IntegrationPasteMenu editor={editor} />
             <LinkPasteMenu editor={editor} />
             <LightboxView

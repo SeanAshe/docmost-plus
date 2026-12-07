@@ -46,16 +46,19 @@ describe('replaceAttachmentIds', () => {
     });
   });
 
-  it('keeps the query string on a drawio src', () => {
-    const result = replaceAttachmentIds(
-      doc({
-        type: 'drawio',
-        attrs: { attachmentId: OLD, src: `/api/files/${OLD}/d.svg?t=123` },
-      }),
-      idMap,
-    );
-    expect(result.content[0].attrs.src).toBe(`/api/files/${NEW}/d.svg?t=123`);
-  });
+  it.each(['drawio', 'excalidraw', 'mindmap'])(
+    'keeps the query string on a %s src',
+    (diagramType) => {
+      const result = replaceAttachmentIds(
+        doc({
+          type: diagramType,
+          attrs: { attachmentId: OLD, src: `/api/files/${OLD}/d.svg?t=123` },
+        }),
+        idMap,
+      );
+      expect(result.content[0].attrs.src).toBe(`/api/files/${NEW}/d.svg?t=123`);
+    },
+  );
 
   it('maps repeated old ids to the same new id', () => {
     const result = replaceAttachmentIds(

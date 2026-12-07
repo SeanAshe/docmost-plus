@@ -62,6 +62,10 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": "/src",
+        "@docmost/mindmap-plugin": path.resolve(
+          __dirname,
+          "../../packages/mindmap-plugin/src/index.ts",
+        ),
       },
     },
     // the dep scanner skips worker entries, so their deps would trigger a full reload on first use

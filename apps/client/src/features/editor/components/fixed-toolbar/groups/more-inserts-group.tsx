@@ -23,9 +23,7 @@ import {
   IconTags,
   IconVariable,
 } from "@tabler/icons-react";
-import IconExcalidraw from "@/components/icons/icon-excalidraw";
 import IconMermaid from "@/components/icons/icon-mermaid";
-import IconDrawio from "@/components/icons/icon-drawio";
 import { IconChartGantt } from "@/components/icons/icon-chart-gantt";
 import {
   AirtableIcon,
@@ -46,6 +44,8 @@ import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
 import { UpgradeBadge } from "@/ee/components/upgrade-badge";
 import { isBetaBaseForms } from "@/lib/config.ts";
 import { canInsertAtSelection } from "../fixed-toolbar.utils";
+import { getDiagramPlugins } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 interface Props {
   editor: Editor | null;
@@ -102,6 +102,9 @@ function MoreInsertsMenuItems({
 
   const setEmbed = (provider: string) =>
     editor.chain().focus().setEmbed({ provider }).run();
+
+  ensureBuiltinDiagramPlugins();
+  const diagramPlugins = getDiagramPlugins();
 
   return (
     <>
@@ -283,20 +286,19 @@ function MoreInsertsMenuItems({
       >
         {t("Mermaid diagram")}
       </Menu.Item>
-      <Menu.Item
-        leftSection={<IconDrawio size={16} />}
-        disabled={!canInsert("drawio")}
-        onClick={() => editor.chain().focus().setDrawio().run()}
-      >
-        Draw.io
-      </Menu.Item>
-      <Menu.Item
-        leftSection={<IconExcalidraw size={16} />}
-        disabled={!canInsert("excalidraw")}
-        onClick={() => editor.chain().focus().setExcalidraw().run()}
-      >
-        Excalidraw
-      </Menu.Item>
+      {diagramPlugins.map((plugin) => {
+        const Icon = plugin.icon;
+        return (
+          <Menu.Item
+            key={plugin.type}
+            leftSection={<Icon size={16} />}
+            disabled={!canInsert(plugin.type)}
+            onClick={() => plugin.insertCommand(editor)}
+          >
+            {t(plugin.label)}
+          </Menu.Item>
+        );
+      })}
 
       <Menu.Divider />
       <Menu.Label>{t("Embeds")}</Menu.Label>

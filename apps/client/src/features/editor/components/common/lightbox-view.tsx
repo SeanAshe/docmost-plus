@@ -12,6 +12,8 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import { useEffect, useMemo, useState } from "react";
 import i18n from "@/i18n.ts";
 import { useTranslation } from "react-i18next";
+import { isDiagramType } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 type LightboxViewProps = {
   editor: Editor;
@@ -69,18 +71,21 @@ function getMedia(rawSrc: string, type?: string, alt?: string): Slide {
   }
 }
 
-const LIGHTBOX_NODE_TYPES: Record<string, "image" | "video"> = {
-  image: "image",
-  video: "video",
-  drawio: "image",
-  excalidraw: "image",
-};
+function getLightboxNodeType(nodeName: string): "image" | "video" | undefined {
+  ensureBuiltinDiagramPlugins();
+  if (nodeName === "image" || isDiagramType(nodeName)) return "image";
+  if (nodeName === "video") return "video";
+  return undefined;
+}
 
 // video is excluded: clicks there operate the native controls
-const CLICK_TO_EXPAND_NODE_TYPES = new Set(["image", "drawio", "excalidraw"]);
+function isClickToExpandNode(nodeName: string): boolean {
+  ensureBuiltinDiagramPlugins();
+  return nodeName === "image" || isDiagramType(nodeName);
+}
 
 export function getLightboxClickRequest(node: PMNode): LightboxRequest {
-  if (!CLICK_TO_EXPAND_NODE_TYPES.has(node.type.name)) return null;
+  if (!isClickToExpandNode(node.type.name)) return null;
   if (node.type.name === "image" && sanitizeUrl(node.attrs.href)) return null;
 
   const src = typeof node.attrs.src === "string" ? node.attrs.src : "";
@@ -93,7 +98,7 @@ function getPageMedia(editor: Editor): Slide[] {
   const media: Slide[] = [];
 
   editor.state.doc.descendants((node) => {
-    const type = LIGHTBOX_NODE_TYPES[node.type.name];
+    const type = getLightboxNodeType(node.type.name);
     if (!type) return;
 
     const rawSrc = typeof node.attrs.src === "string" ? node.attrs.src : "";

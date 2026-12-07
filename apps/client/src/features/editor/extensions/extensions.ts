@@ -41,8 +41,6 @@ import {
   Selection,
   Attachment,
   CustomCodeBlock,
-  Drawio,
-  Excalidraw,
   Embed,
   TiptapPdf,
   PageBreak,
@@ -109,8 +107,6 @@ import VideoView from "@/features/editor/components/video/video-view.tsx";
 import AudioView from "@/features/editor/components/audio/audio-view.tsx";
 import AttachmentView from "@/features/editor/components/attachment/attachment-view.tsx";
 import CodeBlockView from "@/features/editor/components/code-block/code-block-view.tsx";
-import DrawioView from "../components/drawio/drawio-view";
-import ExcalidrawView from "@/features/editor/components/excalidraw/excalidraw-view-lazy.tsx";
 import EmbedView from "@/features/editor/components/embed/embed-view.tsx";
 import PdfView from "@/features/editor/components/pdf/pdf-view.tsx";
 import SubpagesView from "@/features/editor/components/subpages/subpages-view.tsx";
@@ -154,6 +150,14 @@ import { countWords } from "alfaaz";
 import AutoJoiner from "@/features/editor/extensions/autojoiner.ts";
 import GlobalDragHandle from "@/features/editor/extensions/drag-handle.ts";
 import { CleanStyles } from "@/features/editor/extensions/clean-styles.ts";
+import {
+  getDiagramPlugins,
+  getDiagramTypes,
+} from "@/features/editor/plugins/diagram-registry";
+import { createDiagramNodeView } from "@/features/editor/plugins/diagram-plugin-view";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
+
+ensureBuiltinDiagramPlugins();
 
 const lowlight = createLowlight(common);
 lowlight.register("mermaid", plaintext);
@@ -230,8 +234,7 @@ export const mainExtensions = [
       "paragraph",
       "transclusionSource",
       "sectionAnchor",
-      "drawio",
-      "excalidraw",
+      ...getDiagramTypes(),
     ],
     filterTransaction: (transaction) => !isChangeOrigin(transaction),
   }),
@@ -399,32 +402,23 @@ export const mainExtensions = [
   Attachment.configure({
     view: AttachmentView,
   }),
-  Drawio.configure({
-    view: DrawioView,
-    resize: {
-      enabled: true,
-      directions: ["left", "right"],
-      minWidth: 24,
-      minHeight: 16,
-      alwaysPreserveAspectRatio: true,
-      //@ts-ignore
-      createCustomHandle: createResizeHandle,
-      className: buildResizeClasses("node-drawio"),
-    },
-  }),
-  Excalidraw.configure({
-    view: ExcalidrawView,
-    resize: {
-      enabled: true,
-      directions: ["left", "right"],
-      minWidth: 24,
-      minHeight: 16,
-      alwaysPreserveAspectRatio: true,
-      //@ts-ignore
-      createCustomHandle: createResizeHandle,
-      className: buildResizeClasses("node-excalidraw"),
-    },
-  }),
+  ...getDiagramPlugins().map((plugin) =>
+    plugin.extension.configure({
+      view: plugin.View ?? createDiagramNodeView(plugin.type),
+      resize: {
+        enabled: true,
+        directions: ["left", "right"],
+        minWidth: 24,
+        minHeight: 16,
+        alwaysPreserveAspectRatio: true,
+        //@ts-ignore
+        createCustomHandle: createResizeHandle,
+        className: buildResizeClasses(
+          `${plugin.resizeClassPrefix ?? `node-${plugin.type}`} node-diagram`,
+        ),
+      },
+    }),
+  ),
   Embed.configure({
     view: EmbedView,
   }),

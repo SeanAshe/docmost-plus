@@ -46,6 +46,7 @@ import { getMimeType } from '../../common/helpers';
 import {
   AttachmentType,
   inlineFileExtensions,
+  isDiagramType,
   MAX_AVATAR_SIZE,
 } from './attachment.constants';
 import {
@@ -175,8 +176,7 @@ export class AttachmentController {
 
     const type: unknown = file.fields?.type?.value ?? AttachmentType.File;
     const isCover = type === AttachmentType.PageCover;
-    const diagramType =
-      type === 'drawio' || type === 'excalidraw' ? type : undefined;
+    const diagramType = isDiagramType(type) ? type : undefined;
     if (
       (type !== AttachmentType.File && !isCover && !diagramType) ||
       ((previousAttachmentId || draftId || publishId) && !diagramType) ||
@@ -635,8 +635,7 @@ export class AttachmentController {
       !attachment ||
       attachment.workspaceId !== workspace.id ||
       attachment.type !== AttachmentType.File ||
-      (attachment.diagramType !== 'drawio' &&
-        attachment.diagramType !== 'excalidraw') ||
+      !isDiagramType(attachment.diagramType) ||
       (!attachment.pageId && !attachment.templateId)
     ) {
       throw new NotFoundException('Diagram not found');

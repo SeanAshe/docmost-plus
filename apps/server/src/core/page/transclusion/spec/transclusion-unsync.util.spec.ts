@@ -48,7 +48,7 @@ describe('rewriteAttachmentsForUnsync', () => {
     expect(img.attrs.src).toBe('/api/files/new-1/cat.png');
   });
 
-  it('rewrites every attachment node type (image, video, audio, attachment, drawio, excalidraw, pdf)', () => {
+  it('rewrites every attachment node type (image, video, audio, attachment, drawio, excalidraw, mindmap, pdf)', () => {
     const types = [
       'image',
       'video',
@@ -56,6 +56,7 @@ describe('rewriteAttachmentsForUnsync', () => {
       'attachment',
       'drawio',
       'excalidraw',
+      'mindmap',
       'pdf',
     ] as const;
     const content = {

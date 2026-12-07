@@ -26,6 +26,7 @@ COPY --from=builder /app/packages/editor-ext/dist /app/packages/editor-ext/dist
 COPY --from=builder /app/packages/editor-ext/package.json /app/packages/editor-ext/package.json
 COPY --from=builder /app/packages/base-formula/dist /app/packages/base-formula/dist
 COPY --from=builder /app/packages/base-formula/package.json /app/packages/base-formula/package.json
+COPY --from=builder /app/packages/mindmap-plugin/package.json /app/packages/mindmap-plugin/package.json
 
 # Copy root package files
 COPY --from=builder /app/package.json /app/package.json
@@ -34,15 +35,15 @@ COPY --from=builder /app/pnpm*.yaml /app/
 # Copy patches
 COPY --from=builder /app/patches /app/patches
 
-# client package.json is only copied for the lockfile check; its deps are bundled in dist
-RUN pnpm install --frozen-lockfile --prod --filter '!./apps/client'
+# client and mindmap-plugin package.json are only copied for the lockfile check; their deps are bundled in dist
+RUN pnpm install --frozen-lockfile --prod --filter '!./apps/client' --filter '!./packages/mindmap-plugin'
 RUN find /app/node_modules/.pnpm -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.d.ts.map' -o -name '*.d.mts.map' -o -name '*.d.cts.map' \) -delete
 
 RUN mkdir -p /app/data/storage
 
 # pnpm, its store and its caches stay behind in the installer stage
 FROM node:26-slim
-LABEL org.opencontainers.image.source="https://github.com/docmost/docmost"
+LABEL org.opencontainers.image.source="https://github.com/SeanAshe/docmost-plus"
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends curl bash \

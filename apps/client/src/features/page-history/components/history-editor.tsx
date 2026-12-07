@@ -28,6 +28,8 @@ import {
   diffCountsAtom,
   highlightChangesAtom,
 } from "@/features/page-history/atoms/history-atoms";
+import { getDiagramTypes } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 export interface HistoryEditorProps {
   title: string;
@@ -87,12 +89,12 @@ export function HistoryEditor({
 
         editor.commands.setContent(content);
 
+        ensureBuiltinDiagramPlugins();
         const specialNodeTypes = new Set([
           "image",
           "attachment",
           "video",
-          "excalidraw",
-          "drawio",
+          ...getDiagramTypes(),
           "mermaid",
           "mathBlock",
           "mathInline",

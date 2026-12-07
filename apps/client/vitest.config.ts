@@ -10,13 +10,20 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-ext/src/index.ts',
       ),
+      '@docmost/mindmap-plugin': path.resolve(
+        __dirname,
+        '../../packages/mindmap-plugin/src/index.ts',
+      ),
       '@': path.resolve(__dirname, './src'),
     },
   },
   test: {
     environment: 'jsdom',
-    // node's own localStorage hides jsdom's
-    execArgv: ['--no-webstorage'],
+    // node 25+'s own localStorage hides jsdom's
+    execArgv:
+      Number(process.versions.node.split('.')[0]) >= 25
+        ? ['--no-webstorage']
+        : [],
     globals: true,
     setupFiles: [],
   },

@@ -23,7 +23,8 @@
     "allowSyntheticDefaultImports": true,
 
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@docmost/mindmap-plugin": ["../../packages/mindmap-plugin/src/index.ts"]
     }
   },
   "include": [

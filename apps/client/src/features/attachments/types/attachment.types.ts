@@ -1,4 +1,6 @@
-export type DiagramType = "drawio" | "excalidraw";
+import type { BuiltinDiagramType, DiagramType } from "@docmost/editor-ext";
+
+export type { BuiltinDiagramType, DiagramType };
 
 export interface IAttachment {
   id: string;

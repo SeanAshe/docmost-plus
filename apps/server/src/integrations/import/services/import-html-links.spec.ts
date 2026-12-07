@@ -114,7 +114,8 @@ it(
         `<div data-type="attachment" data-attachment-url="${drawing}"></div>` +
         `<div data-type="attachment" data-attachment-url="${regular}"></div>` +
         `<div data-type="drawio" data-src="${drawing}"></div>`.repeat(2) +
-        `<div data-type="excalidraw" data-src="${drawing}"></div>`,
+        `<div data-type="excalidraw" data-src="${drawing}"></div>` +
+        `<div data-type="mindmap" data-src="${drawing}"></div>`,
       pageRelativePath: 'page.html',
       extractDir: '/archive',
       pageId: 'page',
@@ -130,16 +131,23 @@ it(
 
     const doc = await ImportService.prototype.processHTML(html);
     const ids = doc.content.map((node) => node.attrs.attachmentId);
-    const [attachment, separateAttachment, drawio, repeatedDrawio, excalidraw] =
-      ids;
+    const [
+      attachment,
+      separateAttachment,
+      drawio,
+      repeatedDrawio,
+      excalidraw,
+      mindmap,
+    ] = ids;
     expect(repeatedDrawio).toBe(drawio);
-    expect(new Set(ids).size).toBe(4);
-    expect(upload).toHaveBeenCalledTimes(4);
+    expect(new Set(ids).size).toBe(5);
+    expect(upload).toHaveBeenCalledTimes(5);
     for (const [attachmentId, relPath, diagramType] of [
       [attachment, drawing, null],
       [separateAttachment, regular, null],
       [drawio, drawing, 'drawio'],
       [excalidraw, drawing, 'excalidraw'],
+      [mindmap, drawing, 'mindmap'],
     ]) {
       expect(upload).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -152,7 +160,7 @@ it(
   },
 );
 
-it.each(['drawio', 'excalidraw'])(
+it.each(['drawio', 'excalidraw', 'mindmap'])(
   'restores a custom %s SVG from native archive HTML',
   async (type) => {
     const fileName = 'Architecture 100% café.SVG';

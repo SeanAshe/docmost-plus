@@ -7,6 +7,8 @@ import type {
   DiagramType,
   IAttachment,
 } from "@/features/attachments/types/attachment.types";
+import { getDiagramPlugin } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 import {
   diagramName,
@@ -53,13 +55,13 @@ export function DiagramNameDialog({
   onClose,
 }: DiagramNameDialogProps) {
   const { t } = useTranslation();
+  ensureBuiltinDiagramPlugins();
+  const plugin = getDiagramPlugin(type);
+  const defaultDiagramName = plugin?.defaultDiagramName ?? "Diagram";
   const [value, setValue] = useState(() =>
     fileName
       ? diagramName(fileName)
-      : suggestDiagramName(
-          editor,
-          type === "drawio" ? t("Drawio diagram") : t("Excalidraw diagram"),
-        ),
+      : suggestDiagramName(editor, t(defaultDiagramName)),
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

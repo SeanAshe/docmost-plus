@@ -32,16 +32,21 @@ import {
   getAttachmentInfo,
   uploadFile,
 } from "@/features/page/services/page-service.ts";
+import { isDiagramType } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
-const ATTACHMENT_NODE_TYPES = [
+const STATIC_ATTACHMENT_NODE_TYPES = [
   "image",
   "video",
   "audio",
   "pdf",
   "attachment",
-  "excalidraw",
-  "drawio",
 ];
+
+function isAttachmentNodeType(name: string) {
+  ensureBuiltinDiagramPlugins();
+  return STATIC_ATTACHMENT_NODE_TYPES.includes(name) || isDiagramType(name);
+}
 
 const ATTACHMENT_URL_RE = /\/files\/[0-9a-f-]+\//;
 
@@ -242,7 +247,7 @@ export const handlePaste = (
         transaction,
         appendedTransactions,
         editor.state.doc,
-        (node) => ATTACHMENT_NODE_TYPES.includes(node.type.name),
+        (node) => isAttachmentNodeType(node.type.name),
       );
       void reuploadPastedAttachments(editor, uploadTarget, nodes);
     };
@@ -272,8 +277,8 @@ async function reuploadPastedAttachments(
 
     pastedFiles.push({ pos, attachmentId, draftId: node.attrs.draftId });
     const type = node.type.name;
-    const diagramType =
-      type === "drawio" || type === "excalidraw" ? type : undefined;
+    ensureBuiltinDiagramPlugins();
+    const diagramType = isDiagramType(type) ? type : undefined;
     const file = files.get(attachmentId);
     if (!file) {
       files.set(attachmentId, { name: node.attrs.name, diagramType });
@@ -348,7 +353,7 @@ async function reuploadPastedAttachments(
       const url = `/api/files/${result.id}/${encodeURIComponent(result.fileName)}`;
       if (newAttrs.src) newAttrs.src = url;
       if (newAttrs.url) newAttrs.url = url;
-      if (node.type.name === "drawio" || node.type.name === "excalidraw") {
+      if (isDiagramType(node.type.name)) {
         newAttrs.title = result.fileName;
       }
       if (node.type.name === "attachment") {

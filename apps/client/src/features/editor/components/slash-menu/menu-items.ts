@@ -50,9 +50,7 @@ import { uploadVideoAction } from "@/features/editor/components/video/upload-vid
 import { uploadAudioAction } from "@/features/editor/components/audio/upload-audio-action.tsx";
 import { uploadAttachmentAction } from "@/features/editor/components/attachment/upload-attachment-action.tsx";
 import { uploadPdfAction } from "@/features/editor/components/pdf/upload-pdf-action.tsx";
-import IconExcalidraw from "@/components/icons/icon-excalidraw";
 import IconMermaid from "@/components/icons/icon-mermaid";
-import IconDrawio from "@/components/icons/icon-drawio";
 import { IconColumns4 } from "@/components/icons/icon-columns-4";
 import { IconColumns5 } from "@/components/icons/icon-columns-5";
 import { IconChartGantt } from "@/components/icons/icon-chart-gantt";
@@ -76,6 +74,8 @@ import { isIntegrationInstalled } from "@/features/integration/utils/installed-i
 import { requestMicrosoftPicker } from "@/features/microsoft/atoms/microsoft-atoms";
 import { isCloud } from "@/lib/config";
 import { Feature } from "@/ee/features";
+import { getDiagramPlugins } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 const CommandGroups: SlashMenuGroupedItemsType = {
   basic: [
@@ -545,22 +545,6 @@ const CommandGroups: SlashMenuGroupedItemsType = {
           .run(),
     },
     {
-      title: "Draw.io (diagrams.net)",
-      description: "Insert and design Drawio diagrams",
-      searchTerms: ["drawio", "diagrams", "charts", "uml", "whiteboard"],
-      icon: IconDrawio,
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).setDrawio().run(),
-    },
-    {
-      title: "Excalidraw (Whiteboard)",
-      description: "Draw and sketch excalidraw diagrams",
-      searchTerms: ["diagrams", "draw", "sketch", "whiteboard"],
-      icon: IconExcalidraw,
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).setExcalidraw().run(),
-    },
-    {
       title: "Date",
       description: "Pick a date",
       searchTerms: ["Today", "Calendar"],
@@ -932,7 +916,31 @@ export const getSuggestionItems = ({
     return false;
   };
 
-  for (const [group, items] of Object.entries(CommandGroups)) {
+  for (const [group, baseItems] of Object.entries(CommandGroups)) {
+    let items = baseItems;
+    if (group === "basic") {
+      ensureBuiltinDiagramPlugins();
+      const diagramItems = getDiagramPlugins().map((plugin) => ({
+        title: plugin.slashTitle,
+        description: plugin.description,
+        searchTerms: plugin.searchTerms,
+        icon: plugin.icon,
+        command: ({ editor, range }: CommandProps) => {
+          plugin.insertCommand(editor, range);
+        },
+      }));
+      const mermaidIndex = baseItems.findIndex(
+        (item) => item.title === "Mermaid diagram",
+      );
+      items =
+        mermaidIndex >= 0
+          ? [
+              ...baseItems.slice(0, mermaidIndex + 1),
+              ...diagramItems,
+              ...baseItems.slice(mermaidIndex + 1),
+            ]
+          : [...baseItems, ...diagramItems];
+    }
     const filteredItems = items.filter((item) => {
       if (excludeItems?.has(item.title)) return false;
       if (editor && item.disable?.(editor)) return false;

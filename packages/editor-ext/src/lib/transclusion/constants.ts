@@ -1,3 +1,5 @@
+import { BUILTIN_DIAGRAM_TYPES } from '../diagram-registry';
+
 /**
  * Top-level block node types allowed inside a `transclusionSource`.
  * Notably excludes:
@@ -27,8 +29,7 @@ export const TRANSCLUSION_SOURCE_ALLOWED_NODE_TYPES = [
   'embed',
   'mathBlock',
   'table',
-  'drawio',
-  'excalidraw',
+  ...BUILTIN_DIAGRAM_TYPES,
   'pdf',
   'subpages',
   'recentlyUpdated',

@@ -5,6 +5,7 @@ import { Node } from '@tiptap/pm/model';
 import { validate as isValidUUID } from 'uuid';
 import * as path from 'path';
 import { Page } from '@docmost/db/types/entity.types';
+import { isDiagramNodeType } from '@docmost/editor-ext';
 import { isAttachmentNode } from '../../common/helpers/prosemirror/utils';
 import { sanitizeFileName } from '../../common/helpers';
 
@@ -53,7 +54,7 @@ export function updateAttachmentUrlsToLocalPaths(
   doc?.descendants((node: Node) => {
     if (isAttachmentNode(node.type.name)) {
       const attrs = node.attrs as Record<string, string>;
-      if (node.type.name === 'drawio' || node.type.name === 'excalidraw') {
+      if (isDiagramNodeType(node.type.name)) {
         const attachment = attachments?.get(attrs.attachmentId);
         if (attachment) attrs.title = attachment.fileName;
       }

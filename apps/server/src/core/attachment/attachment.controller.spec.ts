@@ -41,6 +41,7 @@ const ATTACHMENT_ID = '0195f9d2-7d3e-7b1a-9c3f-1a2b3c4d5e6f';
 const PUBLISH_ID = '20000000-0000-4000-8000-000000000002';
 const DRAWIO = 'diagram.drawio.svg';
 const EXCALIDRAW = 'diagram.excalidraw.svg';
+const MINDMAP = 'diagram.mindmap.svg';
 const EXISTING_KEY = `${WORKSPACE.id}/files/${ATTACHMENT_ID}/${DRAWIO}`;
 const pageDiagram = {
   id: ATTACHMENT_ID,
@@ -295,7 +296,7 @@ describe.each([
         WORKSPACE as any,
       );
 
-    it.each(['drawio', 'excalidraw'])(
+    it.each(['drawio', 'excalidraw', 'mindmap'])(
       'renames a %s attachment without writing a file',
       async (diagramType) => {
         attachmentRepo.findById.mockResolvedValue({
@@ -483,6 +484,21 @@ describe.each([
         expect(errors.map(({ property }) => property)).toEqual(['checkpointId']);
       },
     );
+
+    it('accepts mindmap diagram drafts and rejects unknown diagram types', async () => {
+      const validDto = Object.assign(new DiscardDiagramDraftDto(), draft, {
+        type: 'mindmap',
+        checkpointId,
+      });
+      expect(await validate(validDto)).toEqual([]);
+
+      const invalidDto = Object.assign(new DiscardDiagramDraftDto(), draft, {
+        type: 'unknown-diagram',
+        checkpointId,
+      });
+      const errors = await validate(invalidDto);
+      expect(errors.map(({ property }) => property)).toEqual(['type']);
+    });
 
     it('checks current editing permission before reading or discarding a draft', async () => {
       pageAccessService.validateCanEdit
@@ -1112,6 +1128,7 @@ describe.each([
       [DRAWIO, DRAWIO, { type: 'drawio' }],
       ['plan.svg', 'plan.svg', { type: 'drawio' }],
       [EXCALIDRAW, EXCALIDRAW, { type: 'excalidraw' }],
+      [MINDMAP, MINDMAP, { type: 'mindmap' }],
     ])(
       'refuses to overwrite unflagged %s with %s and fields %j',
       async (storedName, incomingName, fields) => {
@@ -1135,8 +1152,10 @@ describe.each([
 
     it.each([
       { sourceType: 'drawio', publishType: 'drawio' },
+      { sourceType: 'mindmap', publishType: 'mindmap' },
       { sourceType: null, publishType: 'drawio' },
       { sourceType: null, publishType: 'excalidraw' },
+      { sourceType: null, publishType: 'mindmap' },
     ])(
       'publishes one $publishType edit from a source of type $sourceType and preserves it',
       async ({ sourceType, publishType }) => {
@@ -1213,10 +1232,13 @@ describe.each([
     it.each([
       ['drawio', DRAWIO],
       ['excalidraw', EXCALIDRAW],
+      ['mindmap', MINDMAP],
       ['drawio', 'Network-plan.SVG'],
       ['excalidraw', 'Network-plan.SVG'],
+      ['mindmap', 'Network-plan.SVG'],
       ['drawio', 'Network #1 café.drawio.svg'],
       ['excalidraw', 'Network #1 café.excalidraw.svg'],
+      ['mindmap', 'Network #1 café.mindmap.svg'],
     ])(
       'publishes type %s and file %s to a fresh ID and keeps the original bytes',
       async (diagramType, fileName) => {
@@ -1251,6 +1273,7 @@ describe.each([
       ['diagram', DRAWIO],
       ['drawio', 'report.pdf'],
       ['excalidraw', 'scene.html'],
+      ['mindmap', 'tree.png'],
     ])('rejects type %s with filename %s', async (type, fileName) => {
       const response = await postFile(fileName, existing, { type });
       expect(response.statusCode).toBe(400);
@@ -1279,6 +1302,7 @@ describe.each([
       { type: 'diagram' },
       { type: 'drawio' },
       { type: 'excalidraw' },
+      { type: 'mindmap' },
     ])(
       'rejects an existing attachment ID on every upload with %j',
       async (fields) => {

@@ -24,6 +24,8 @@ import type { WidthMode, ColumnsLayout } from "@docmost/editor-ext";
 import { useTranslation } from "react-i18next";
 import classes from "../common/toolbar-menu.module.css";
 import { copyNodeToClipboard } from "@/features/editor/utils";
+import { getDiagramTypes } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 
 type LayoutPreset = {
   layout: ColumnsLayout;
@@ -76,8 +78,6 @@ export function ColumnsMenu({ editor }: EditorMenuProps) {
     "callout",
     "image",
     "video",
-    "drawio",
-    "excalidraw",
     "table",
     "tabs",
   ];
@@ -87,7 +87,12 @@ export function ColumnsMenu({ editor }: EditorMenuProps) {
       if (!state || !isEditorReady(editor)) return false;
       if (!editor.isActive("columns")) return false;
       if (isTextSelected(editor)) return false;
-      if (nodesWithMenus.some((name) => editor.isActive(name))) return false;
+      ensureBuiltinDiagramPlugins();
+      if (
+        nodesWithMenus.some((name) => editor.isActive(name)) ||
+        getDiagramTypes().some((name) => editor.isActive(name))
+      )
+        return false;
 
       const parent = findParentNode(
         (node: PMNode) => node.type.name === "columns",

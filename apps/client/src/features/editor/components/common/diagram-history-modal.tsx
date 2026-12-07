@@ -15,9 +15,9 @@ import { useMediaQuery } from "@mantine/hooks";
 import { IconCheck, IconRestore } from "@tabler/icons-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import IconDrawio from "@/components/icons/icon-drawio";
-import IconExcalidraw from "@/components/icons/icon-excalidraw";
 import { CustomAvatar } from "@/components/ui/custom-avatar";
+import { getDiagramPlugin } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 import {
   diagramFileUrl,
   getDiagramHistory,
@@ -121,6 +121,8 @@ export function DiagramHistoryModal({
 }: DiagramHistoryModalProps) {
   const attachmentId = blockAttachmentId.toLowerCase();
   const { t } = useTranslation();
+  ensureBuiltinDiagramPlugins();
+  const FormatIcon = getDiagramPlugin(type)?.icon;
   const mobile = useMediaQuery("(max-width: 800px)");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const history = useInfiniteQuery({
@@ -260,11 +262,7 @@ export function DiagramHistoryModal({
             >
               <Group wrap="nowrap" gap="xs" miw={0}>
                 <span className={classes.formatIcon} aria-hidden="true">
-                  {type === "drawio" ? (
-                    <IconDrawio size={20} />
-                  ) : (
-                    <IconExcalidraw size={20} />
-                  )}
+                  {FormatIcon ? <FormatIcon size={20} /> : null}
                 </span>
                 <Text fw={600} truncate title={selected.fileName}>
                   {diagramName(selected.fileName) || selected.fileName}

@@ -9,6 +9,7 @@ import {
   TextRun,
 } from 'docx';
 import { Node } from 'prosemirror-model';
+import { getDiagramTypes } from '../diagram-registry';
 import { sanitizeIntegrationUrl } from '../integration-link/integration-link';
 import { sanitizeLinkPreviewUrl } from '../link-preview/link-preview';
 import { getFileNameFromUrl } from '../media-utils';
@@ -239,6 +240,7 @@ export const defaultAsyncNodes: NodeSerializerAsync = {
   image: renderImage,
   drawio: renderImage,
   excalidraw: renderImage,
+  mindmap: renderImage,
   video: renderFileLine,
   audio: renderFileLine,
   pdf: renderFileLine,
@@ -386,7 +388,13 @@ export async function pageNodeToDocxBuffer(
   doc: Node,
   getImageBuffer: DocxImageResolver,
 ): Promise<Buffer> {
-  const serializer = new DocxSerializerAsync(defaultAsyncNodes, defaultMarks);
+  const diagramNodes: NodeSerializerAsync = Object.fromEntries(
+    getDiagramTypes().map((type) => [type, renderImage]),
+  );
+  const serializer = new DocxSerializerAsync(
+    { ...diagramNodes, ...defaultAsyncNodes },
+    defaultMarks,
+  );
   const wordDoc = await serializer.serializeAsync(
     doc,
     { getImageBuffer },

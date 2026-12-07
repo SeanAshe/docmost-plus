@@ -6,6 +6,7 @@ import {
 } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { v7 as uuid7 } from 'uuid';
+import { isDiagramNodeType } from '../diagram-registry';
 import { generateNodeId } from '../utils';
 
 export const tabLabelAt = (index: number) => `Tab ${index + 1}`;
@@ -50,7 +51,7 @@ export function withFreshTabIds(
   fragment.forEach((node) => {
     if (
       options?.duplicateDiagrams &&
-      (node.type.name === 'drawio' || node.type.name === 'excalidraw')
+      isDiagramNodeType(node.type.name)
     ) {
       // A published copy would otherwise reopen the draft keyed by its attachment ID.
       nodes.push(

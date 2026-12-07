@@ -241,3 +241,45 @@ it('keeps private label block headings and filters out of indexed text', () => {
   };
   expect(jsonToText(content).trim()).toBe('Published introduction');
 });
+
+it('parses mindmap diagram nodes through HTML, UniqueID, and Yjs collaboration', () => {
+  const attachmentId = '0195f9d2-7d3e-7b1a-9c3f-1a2b3c4d5e6f';
+  const src = `/api/files/${attachmentId}/tree.mindmap.svg`;
+  const doc = htmlToJson(
+    `<div data-type="mindmap" data-src="${src}" data-title="tree.mindmap.svg" data-width="640" data-align="center" data-attachment-id="${attachmentId}"></div>`,
+  );
+
+  expect(doc.content[0]).toMatchObject({
+    type: 'mindmap',
+    attrs: {
+      src,
+      title: 'tree.mindmap.svg',
+      width: 640,
+      align: 'center',
+      attachmentId,
+      id: expect.any(String),
+    },
+  });
+
+  const parsedNode = jsonToNode(doc);
+  expect(parsedNode.firstChild?.type.name).toBe('mindmap');
+
+  const ydoc = TiptapTransformer.toYdoc(doc, 'default', tiptapExtensions);
+  try {
+    const roundtripped = TiptapTransformer.fromYdoc(ydoc, 'default');
+    expect(roundtripped.content[0]).toMatchObject({
+      type: 'mindmap',
+      attrs: {
+        src,
+        title: 'tree.mindmap.svg',
+        attachmentId,
+        id: doc.content[0].attrs.id,
+      },
+    });
+    const html = jsonToHtml(roundtripped);
+    expect(html).toContain('data-type="mindmap"');
+    expect(html).toContain(`data-src="${src}"`);
+  } finally {
+    ydoc.destroy();
+  }
+});

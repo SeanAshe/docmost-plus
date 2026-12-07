@@ -1,4 +1,5 @@
 import {
+  buildMessage,
   IsEnum,
   IsIn,
   IsInt,
@@ -9,8 +10,34 @@ import {
   IsUUID,
   Max,
   MaxLength,
+  ValidateBy,
+  type ValidationOptions,
 } from 'class-validator';
-import { AttachmentType, type DiagramType } from '../attachment.constants';
+import {
+  AttachmentType,
+  type DiagramType,
+  getDiagramTypes,
+  isDiagramType,
+} from '../attachment.constants';
+
+function IsDiagramType(
+  validationOptions?: ValidationOptions,
+): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: 'isDiagramType',
+      validator: {
+        validate: (value): boolean => isDiagramType(value),
+        defaultMessage: buildMessage(
+          (eachPrefix) =>
+            `${eachPrefix}$property must be one of the following values: ${getDiagramTypes().join(', ')}`,
+          validationOptions,
+        ),
+      },
+    },
+    validationOptions,
+  );
+}
 
 export class AttachmentInfoDto {
   @IsNotEmpty()
@@ -30,7 +57,7 @@ export class DiagramDraftDto {
   @IsUUID()
   draftId: string;
 
-  @IsIn(['drawio', 'excalidraw'])
+  @IsDiagramType()
   type: DiagramType;
 
   @IsOptional()

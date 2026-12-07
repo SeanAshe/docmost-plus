@@ -4,6 +4,8 @@ import type { NodeViewProps } from "@tiptap/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DiagramType } from "@/features/attachments/types/attachment.types";
+import { getDiagramPlugin } from "@/features/editor/plugins/diagram-registry";
+import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 import { canEditDiagram } from "./diagram-editable";
 import { DiagramNameDialog } from "./diagram-name-dialog";
 
@@ -20,6 +22,10 @@ export function DiagramPlaceholder({
   onOpen,
 }: Props) {
   const { t } = useTranslation();
+  ensureBuiltinDiagramPlugins();
+  const plugin = getDiagramPlugin(type);
+  const placeholderText =
+    plugin?.placeholderText ?? "Double-click to edit diagram";
   const [naming, setNaming] = useState(false);
   const start = () => {
     if (canEditDiagram(editor)) setNaming(true);
@@ -44,9 +50,7 @@ export function DiagramPlaceholder({
             <IconEdit size={18} />
           </ActionIcon>
           <Text component="span" size="lg" c="dimmed">
-            {type === "drawio"
-              ? t("Double-click to edit Draw.io diagram")
-              : t("Double-click to edit Excalidraw diagram")}
+            {t(placeholderText)}
           </Text>
         </Group>
       </Card>

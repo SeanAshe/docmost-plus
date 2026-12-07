@@ -17,6 +17,7 @@ import {
 import {
   AttachmentType,
   type DiagramType,
+  getDiagramTypes,
 } from '../../../core/attachment/attachment.constants';
 import { unwrapFromParagraph } from '../utils/import-formatter';
 import { resolveRelativeAttachmentPath } from '../utils/import.utils';
@@ -270,7 +271,7 @@ export class ImportAttachmentService {
     const $ = loadImportHtml(html);
 
     // Restore diagram blocks before processing their exported image previews.
-    for (const type of ['excalidraw', 'drawio'] as const) {
+    for (const type of getDiagramTypes()) {
       for (const el of $(`div[data-type="${type}"]`).toArray()) {
         const $oldDiv = $(el);
         const rawSrc = cleanUrlString($oldDiv.attr('data-src') ?? '')!;
