@@ -45,17 +45,23 @@ describe("diagram-registry", () => {
 
     const mindmap = getDiagramPlugin("mindmap");
     expect(mindmap).toBeDefined();
-    expect(mindmap?.label).toBe("Mindmap");
+    expect(mindmap?.label).toBe("MindTree");
+    expect(mindmap?.slashTitle).toBe("MindTree");
+    expect(mindmap?.defaultDiagramName).toBe("MindTree");
+    expect(mindmap?.placeholderText).toBe("Double-click to edit MindTree");
+    expect(mindmap?.autoNameOnCreate).toBe(true);
     expect(mindmap?.View).toBeUndefined();
     expect(mindmap?.Menu).toBeUndefined();
 
     const drawio = getDiagramPlugin("drawio");
     expect(drawio?.View).toBeDefined();
     expect(drawio?.Menu).toBeDefined();
+    expect(drawio?.autoNameOnCreate).toBeFalsy();
 
     const excalidraw = getDiagramPlugin("excalidraw");
     expect(excalidraw?.View).toBeDefined();
     expect(excalidraw?.Menu).toBeDefined();
+    expect(excalidraw?.autoNameOnCreate).toBeFalsy();
   });
 
   it("supports dynamically registering and unregistering a custom diagram plugin", () => {

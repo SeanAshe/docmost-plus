@@ -67,6 +67,11 @@ describe("slash menu", () => {
     "finds Date by the keyword %s in a French interface",
     (query) => expect(titles(query)).toContain("Date"),
   );
+
+  it("matches MindTree via /mindtree as the top result", () => {
+    const found = titles("mindtree");
+    expect(found[0]).toBe("MindTree");
+  });
 });
 
 describe("inserting a recently updated block", () => {

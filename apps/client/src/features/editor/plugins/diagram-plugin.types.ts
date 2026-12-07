@@ -43,4 +43,6 @@ export interface DiagramPlugin {
   setAlignCommand?: (editor: Editor, align: DiagramAlign) => boolean;
   /** CSS class prefix applied to the resizable container (defaults to `node-${type}`). */
   resizeClassPrefix?: string;
+  /** When true, skip the naming dialog on create and auto-generate a unique filename. */
+  autoNameOnCreate?: boolean;
 }

@@ -9,20 +9,20 @@ const MindmapEditorModalLazy = lazyWithPrefetch(
 
 export const mindmapPlugin: DiagramPlugin = {
   type: "mindmap",
-  label: "Mindmap",
-  slashTitle: "Mindmap (Tree diagram)",
-  description: "Create hierarchical mindmaps and tree diagrams",
-  defaultDiagramName: "Mindmap diagram",
-  placeholderText: "Double-click to edit Mindmap diagram",
+  label: "MindTree",
+  slashTitle: "MindTree",
+  description: "Create hierarchical tree diagrams with MindTree",
+  defaultDiagramName: "MindTree",
+  placeholderText: "Double-click to edit MindTree",
   searchTerms: [
-    "mindmap",
+    "mindtree",
     "tree",
     "org",
     "hierarchy",
     "diagrams",
     "chart",
-    "思维导图",
     "树状图",
+    "思维导图",
   ],
   icon: IconMindmap,
   extension: Mindmap,
@@ -39,4 +39,5 @@ export const mindmapPlugin: DiagramPlugin = {
       .setMindmapAlign(align)
       .run(),
   resizeClassPrefix: "node-mindmap",
+  autoNameOnCreate: true,
 };

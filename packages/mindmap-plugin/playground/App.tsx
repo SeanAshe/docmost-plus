@@ -272,7 +272,7 @@ export function App() {
           </span>
           <div>
             <div style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.2 }}>
-              Docmost Mindmap Plugin
+              MindTree
             </div>
             <div style={{ fontSize: 11, color: ui.muted }}>
               独立实时预览工作台 · 树状图 / 组织架构图

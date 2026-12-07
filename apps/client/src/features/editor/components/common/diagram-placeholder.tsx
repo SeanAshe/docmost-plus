@@ -7,6 +7,7 @@ import type { DiagramType } from "@/features/attachments/types/attachment.types"
 import { getDiagramPlugin } from "@/features/editor/plugins/diagram-registry";
 import { ensureBuiltinDiagramPlugins } from "@/features/editor/plugins/builtin-diagram-plugins";
 import { canEditDiagram } from "./diagram-editable";
+import { suggestDiagramName } from "./diagram-name";
 import { DiagramNameDialog } from "./diagram-name-dialog";
 
 type Props = Pick<NodeViewProps, "editor" | "node" | "selected"> & {
@@ -28,7 +29,17 @@ export function DiagramPlaceholder({
     plugin?.placeholderText ?? "Double-click to edit diagram";
   const [naming, setNaming] = useState(false);
   const start = () => {
-    if (canEditDiagram(editor)) setNaming(true);
+    if (!canEditDiagram(editor)) return;
+    if (plugin?.autoNameOnCreate) {
+      const existingTitle =
+        typeof node.attrs.title === "string" ? node.attrs.title : undefined;
+      const fileName = existingTitle?.toLowerCase().endsWith(".svg")
+        ? existingTitle
+        : `${suggestDiagramName(editor, t(plugin.defaultDiagramName ?? "MindTree"))}.${type}.svg`;
+      onOpen(fileName);
+      return;
+    }
+    setNaming(true);
   };
   return (
     <>
