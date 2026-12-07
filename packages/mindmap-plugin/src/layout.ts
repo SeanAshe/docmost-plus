@@ -1,46 +1,61 @@
+import {
+  getArrowTipOffset,
+  getFontSizePx,
+  getLineHeightPx,
+  resolveEdgeStyle,
+  resolveNodeStyle,
+} from './style-utils';
 import type {
+  ArrowheadStyle,
   BranchLayout,
+  EdgeRouting,
+  FontFamilyKey,
   LayoutEdge,
   LayoutNode,
+  LayoutPoint,
+  NodeStyle,
+  ResolvedNodeStyle,
   TreeDiagramData,
   TreeLayoutResult,
   TreeNode,
 } from './types';
 
 export const LAYOUT_METRICS = {
-  fontSize: 13,
-  lineHeight: 18,
+  fontSize: 14,
+  lineHeight: 19,
   padX: 12,
   padY: 6,
-  minNodeWidth: 44,
-  minNodeHeight: 30,
-  nodeRadius: 6,
+  minNodeWidth: 46,
+  minNodeHeight: 32,
+  nodeRadius: 8,
   horizontalSiblingGap: 18,
-  horizontalLevelGap: 32,
+  horizontalLevelGap: 34,
   verticalSpineMaxOffset: 22,
-  verticalIndent: 24,
+  verticalIndent: 26,
   verticalTopGap: 14,
   verticalSiblingGap: 10,
-  inlineGap: 26,
+  inlineGap: 28,
   inlineSiblingGap: 10,
   cornerRadius: 6,
   arrowTipOffset: 1.5,
-  canvasPadding: 28,
+  canvasPadding: 32,
 } as const;
 
-/**
- * Estimates the rendered pixel width of a single line of text at `fontSize`.
- * Handles CJK full-width characters, full-width punctuation, and proportional ASCII accurately.
- */
 export function estimateLineWidth(
   text: string,
   fontSize: number = LAYOUT_METRICS.fontSize,
+  fontFamily: FontFamilyKey = 'normal',
 ): number {
   let width = 0;
+  const isMono = fontFamily === 'code';
+  const handScale = fontFamily === 'hand-drawn' ? 1.06 : 1;
+
   for (const ch of text) {
     const cp = ch.codePointAt(0) ?? 0;
     if (isWideCharacter(cp)) {
-      width += fontSize * 1.04;
+      width += fontSize * 1.04 * handScale;
+    } else if (isMono) {
+      width += fontSize * 0.64;
     } else if (
       ch === 'i' ||
       ch === 'l' ||
@@ -57,7 +72,7 @@ export function estimateLineWidth(
       ch === '[' ||
       ch === ']'
     ) {
-      width += fontSize * 0.38;
+      width += fontSize * 0.38 * handScale;
     } else if (
       ch === 'W' ||
       ch === 'M' ||
@@ -66,12 +81,11 @@ export function estimateLineWidth(
       ch === '@' ||
       ch === '%'
     ) {
-      width += fontSize * 0.78;
+      width += fontSize * 0.78 * handScale;
     } else if (cp >= 0x41 && cp <= 0x5a) {
-      // Uppercase ASCII
-      width += fontSize * 0.66;
+      width += fontSize * 0.66 * handScale;
     } else {
-      width += fontSize * 0.58;
+      width += fontSize * 0.58 * handScale;
     }
   }
   return width;
@@ -92,42 +106,82 @@ function isWideCharacter(cp: number): boolean {
   );
 }
 
-export function measureNodeBox(label: string): {
+export function measureNodeBox(
+  labelOrNode: string | TreeNode,
+  styleOverride?: NodeStyle,
+): {
   width: number;
   height: number;
   lines: string[];
+  padX: number;
+  fontSizePx: number;
+  lineHeightPx: number;
 } {
+  const label = typeof labelOrNode === 'string' ? labelOrNode : labelOrNode.label;
+  const rawStyle =
+    styleOverride ??
+    (typeof labelOrNode === 'string' ? undefined : labelOrNode.style);
+  const resolved = resolveNodeStyle(rawStyle);
+  const fontSizePx = getFontSizePx(resolved.fontSize);
+  const lineHeightPx = getLineHeightPx(resolved.fontSize);
+
+  const strokePad =
+    resolved.strokeWidth === 4 ? 4 : resolved.strokeWidth === 2 ? 2 : 0;
+  const roughPad =
+    resolved.roughness === 2 ? 3 : resolved.roughness === 1 ? 1 : 0;
+  const padX = Math.round(
+    LAYOUT_METRICS.padX +
+      Math.max(0, (fontSizePx - 14) * 0.35) +
+      strokePad +
+      roughPad,
+  );
+  const padY = Math.round(
+    LAYOUT_METRICS.padY +
+      Math.max(0, (fontSizePx - 14) * 0.25) +
+      strokePad * 0.6 +
+      roughPad * 0.5,
+  );
+
   const rawLines = label.length > 0 ? label.split(/\r?\n/) : [''];
   const lines = rawLines.length > 0 ? rawLines : [''];
   let maxLineW = 0;
   for (const line of lines) {
-    const w = estimateLineWidth(line, LAYOUT_METRICS.fontSize);
+    const w = estimateLineWidth(line, fontSizePx, resolved.fontFamily);
     if (w > maxLineW) maxLineW = w;
   }
-  const width = Math.max(
+
+  const minWidth = Math.max(
     LAYOUT_METRICS.minNodeWidth,
-    Math.ceil(maxLineW + LAYOUT_METRICS.padX * 2 + 4),
+    Math.round(fontSizePx * 3.2),
   );
-  const height = Math.max(
+  const minHeight = Math.max(
     LAYOUT_METRICS.minNodeHeight,
-    lines.length * LAYOUT_METRICS.lineHeight + LAYOUT_METRICS.padY * 2,
+    lineHeightPx + padY * 2,
   );
-  return { width, height, lines };
+
+  const width = Math.max(minWidth, Math.ceil(maxLineW + padX * 2 + 4));
+  const height = Math.max(
+    minHeight,
+    Math.ceil(lines.length * lineHeightPx + padY * 2),
+  );
+
+  return { width, height, lines, padX, fontSizePx, lineHeightPx };
 }
 
 interface SubtreePlacement {
   node: TreeNode;
   layout: BranchLayout;
+  style: ResolvedNodeStyle;
   boxW: number;
   boxH: number;
+  padX: number;
+  fontSizePx: number;
+  lineHeightPx: number;
   lines: string[];
-  /** Node's own box position relative to this subtree's top-left (0, 0). */
   boxX: number;
   boxY: number;
-  /** Total bounding dimensions of this subtree. */
   width: number;
   height: number;
-  /** Positioned child subtrees relative to this subtree's top-left (0, 0). */
   children: Array<{
     offsetX: number;
     offsetY: number;
@@ -137,15 +191,21 @@ interface SubtreePlacement {
 
 function layoutSubtree(node: TreeNode): SubtreePlacement {
   const layout: BranchLayout = node.layout ?? 'horizontal';
-  const { width: boxW, height: boxH, lines } = measureNodeBox(node.label);
+  const style = resolveNodeStyle(node.style);
+  const { width: boxW, height: boxH, lines, padX, fontSizePx, lineHeightPx } =
+    measureNodeBox(node);
   const rawChildren = node.children ?? [];
 
   if (rawChildren.length === 0) {
     return {
       node,
       layout,
+      style,
       boxW,
       boxH,
+      padX,
+      fontSizePx,
+      lineHeightPx,
       lines,
       boxX: 0,
       boxY: 0,
@@ -180,8 +240,10 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
 
     const first = placed[0];
     const last = placed[placed.length - 1];
-    const firstCenter = first.offsetX + first.subtree.boxX + first.subtree.boxW / 2;
-    const lastCenter = last.offsetX + last.subtree.boxX + last.subtree.boxW / 2;
+    const firstCenter =
+      first.offsetX + first.subtree.boxX + first.subtree.boxW / 2;
+    const lastCenter =
+      last.offsetX + last.subtree.boxX + last.subtree.boxW / 2;
     const centerTarget = (firstCenter + lastCenter) / 2;
 
     let boxX = centerTarget - boxW / 2;
@@ -200,8 +262,12 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
     return {
       node,
       layout,
+      style,
       boxW,
       boxH,
+      padX,
+      fontSizePx,
+      lineHeightPx,
       lines,
       boxX: roundCoord(boxX),
       boxY: 0,
@@ -212,7 +278,10 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
   }
 
   if (layout === 'vertical') {
-    const spineOffsetX = Math.min(boxW / 2, LAYOUT_METRICS.verticalSpineMaxOffset);
+    const spineOffsetX = Math.min(
+      boxW / 2,
+      LAYOUT_METRICS.verticalSpineMaxOffset,
+    );
     const childStartX = roundCoord(spineOffsetX + LAYOUT_METRICS.verticalIndent);
 
     const placed: Array<{
@@ -236,8 +305,12 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
     return {
       node,
       layout,
+      style,
       boxW,
       boxH,
+      padX,
+      fontSizePx,
+      lineHeightPx,
       lines,
       boxX: 0,
       boxY: 0,
@@ -247,7 +320,7 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
     };
   }
 
-  // 'inline' layout: children extend to the right of parent.
+  // 'inline' layout
   const childStartX = boxW + LAYOUT_METRICS.inlineGap;
   const placed: Array<{
     offsetX: number;
@@ -268,8 +341,10 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
 
   const first = placed[0];
   const last = placed[placed.length - 1];
-  const firstCenterY = first.offsetY + first.subtree.boxY + first.subtree.boxH / 2;
-  const lastCenterY = last.offsetY + last.subtree.boxY + last.subtree.boxH / 2;
+  const firstCenterY =
+    first.offsetY + first.subtree.boxY + first.subtree.boxH / 2;
+  const lastCenterY =
+    last.offsetY + last.subtree.boxY + last.subtree.boxH / 2;
   const centerTargetY = (firstCenterY + lastCenterY) / 2;
 
   let boxY = centerTargetY - boxH / 2;
@@ -288,8 +363,12 @@ function layoutSubtree(node: TreeNode): SubtreePlacement {
   return {
     node,
     layout,
+    style,
     boxW,
     boxH,
+    padX,
+    fontSizePx,
+    lineHeightPx,
     lines,
     boxX: 0,
     boxY: roundCoord(boxY),
@@ -303,55 +382,116 @@ function roundCoord(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+interface EdgePathGeometry {
+  path: string;
+  startPoint: LayoutPoint;
+  endPoint: LayoutPoint;
+}
+
 function buildHorizontalEdgePath(
   parent: LayoutNode,
   child: LayoutNode,
-): string {
+  routing: EdgeRouting,
+  startArrowhead: ArrowheadStyle,
+  endArrowhead: ArrowheadStyle,
+): EdgePathGeometry {
   const px = roundCoord(parent.x + parent.width / 2);
-  const pBottom = roundCoord(parent.y + parent.height);
+  const startY = roundCoord(
+    parent.y + parent.height + getArrowTipOffset(startArrowhead),
+  );
   const cx = roundCoord(child.x + child.width / 2);
-  const endY = roundCoord(child.y - LAYOUT_METRICS.arrowTipOffset);
+  const endY = roundCoord(child.y - getArrowTipOffset(endArrowhead));
+
+  const startPoint: LayoutPoint = { x: px, y: startY };
+  const endPoint: LayoutPoint = { x: cx, y: endY };
 
   const dx = cx - px;
   if (Math.abs(dx) < 1) {
-    return `M ${px} ${pBottom} L ${cx} ${endY}`;
+    return { path: `M ${px} ${startY} L ${cx} ${endY}`, startPoint, endPoint };
   }
 
-  const busY = roundCoord(
-    pBottom + (child.y - pBottom) * 0.48,
-  );
+  if (routing === 'curved') {
+    const midY = roundCoord(startY + (endY - startY) * 0.55);
+    return {
+      path: `M ${px} ${startY} C ${px} ${midY} ${cx} ${midY} ${cx} ${endY}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
+  const busY = roundCoord(startY + (endY - startY) * 0.48);
+
+  if (routing === 'sharp') {
+    return {
+      path: `M ${px} ${startY} L ${px} ${busY} L ${cx} ${busY} L ${cx} ${endY}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
   const dir = dx > 0 ? 1 : -1;
   const maxR = LAYOUT_METRICS.cornerRadius;
   const r1 = roundCoord(
-    Math.min(maxR, Math.abs(dx) / 2, Math.max(0, busY - pBottom)),
+    Math.min(maxR, Math.abs(dx) / 2, Math.max(0, busY - startY)),
   );
   const r2 = roundCoord(
     Math.min(maxR, Math.abs(dx) / 2, Math.max(0, endY - busY)),
   );
 
-  return [
-    `M ${px} ${pBottom}`,
-    `L ${px} ${roundCoord(busY - r1)}`,
-    `Q ${px} ${busY} ${roundCoord(px + dir * r1)} ${busY}`,
-    `L ${roundCoord(cx - dir * r2)} ${busY}`,
-    `Q ${cx} ${busY} ${cx} ${roundCoord(busY + r2)}`,
-    `L ${cx} ${endY}`,
-  ].join(' ');
+  return {
+    path: [
+      `M ${px} ${startY}`,
+      `L ${px} ${roundCoord(busY - r1)}`,
+      `Q ${px} ${busY} ${roundCoord(px + dir * r1)} ${busY}`,
+      `L ${roundCoord(cx - dir * r2)} ${busY}`,
+      `Q ${cx} ${busY} ${cx} ${roundCoord(busY + r2)}`,
+      `L ${cx} ${endY}`,
+    ].join(' '),
+    startPoint,
+    endPoint,
+  };
 }
 
 function buildVerticalEdgePath(
   parent: LayoutNode,
   child: LayoutNode,
-): string {
+  routing: EdgeRouting,
+  startArrowhead: ArrowheadStyle,
+  endArrowhead: ArrowheadStyle,
+): EdgePathGeometry {
   const spineX = roundCoord(
     parent.x + Math.min(parent.width / 2, LAYOUT_METRICS.verticalSpineMaxOffset),
   );
-  const pBottom = roundCoord(parent.y + parent.height);
-  const endX = roundCoord(child.x - LAYOUT_METRICS.arrowTipOffset);
+  const startY = roundCoord(
+    parent.y + parent.height + getArrowTipOffset(startArrowhead),
+  );
+  const endX = roundCoord(child.x - getArrowTipOffset(endArrowhead));
   const cy = roundCoord(child.y + child.height / 2);
 
+  const startPoint: LayoutPoint = { x: spineX, y: startY };
+  const endPoint: LayoutPoint = { x: endX, y: cy };
+
+  if (routing === 'curved') {
+    const dy = cy - startY;
+    const bendY = roundCoord(cy - Math.min(18, Math.max(0, dy * 0.35)));
+    const ctrlX = roundCoord(spineX + (endX - spineX) * 0.45);
+    return {
+      path: `M ${spineX} ${startY} L ${spineX} ${bendY} C ${spineX} ${cy} ${ctrlX} ${cy} ${endX} ${cy}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
+  if (routing === 'sharp') {
+    return {
+      path: `M ${spineX} ${startY} L ${spineX} ${cy} L ${endX} ${cy}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
   const dx = endX - spineX;
-  const dy = cy - pBottom;
+  const dy = cy - startY;
   const r = roundCoord(
     Math.min(
       LAYOUT_METRICS.cornerRadius,
@@ -361,49 +501,87 @@ function buildVerticalEdgePath(
   );
 
   if (r <= 0.5) {
-    return `M ${spineX} ${pBottom} L ${spineX} ${cy} L ${endX} ${cy}`;
+    return {
+      path: `M ${spineX} ${startY} L ${spineX} ${cy} L ${endX} ${cy}`,
+      startPoint,
+      endPoint,
+    };
   }
 
-  return [
-    `M ${spineX} ${pBottom}`,
-    `L ${spineX} ${roundCoord(cy - r)}`,
-    `Q ${spineX} ${cy} ${roundCoord(spineX + r)} ${cy}`,
-    `L ${endX} ${cy}`,
-  ].join(' ');
+  return {
+    path: [
+      `M ${spineX} ${startY}`,
+      `L ${spineX} ${roundCoord(cy - r)}`,
+      `Q ${spineX} ${cy} ${roundCoord(spineX + r)} ${cy}`,
+      `L ${endX} ${cy}`,
+    ].join(' '),
+    startPoint,
+    endPoint,
+  };
 }
 
 function buildInlineEdgePath(
   parent: LayoutNode,
   child: LayoutNode,
-): string {
-  const pRight = roundCoord(parent.x + parent.width);
+  routing: EdgeRouting,
+  startArrowhead: ArrowheadStyle,
+  endArrowhead: ArrowheadStyle,
+): EdgePathGeometry {
+  const startX = roundCoord(
+    parent.x + parent.width + getArrowTipOffset(startArrowhead),
+  );
   const py = roundCoord(parent.y + parent.height / 2);
-  const endX = roundCoord(child.x - LAYOUT_METRICS.arrowTipOffset);
+  const endX = roundCoord(child.x - getArrowTipOffset(endArrowhead));
   const cy = roundCoord(child.y + child.height / 2);
+
+  const startPoint: LayoutPoint = { x: startX, y: py };
+  const endPoint: LayoutPoint = { x: endX, y: cy };
 
   const dy = cy - py;
   if (Math.abs(dy) < 1) {
-    return `M ${pRight} ${py} L ${endX} ${cy}`;
+    return { path: `M ${startX} ${py} L ${endX} ${cy}`, startPoint, endPoint };
   }
 
-  const busX = roundCoord(pRight + (endX - pRight) * 0.45);
+  if (routing === 'curved') {
+    const midX = roundCoord(startX + (endX - startX) * 0.55);
+    return {
+      path: `M ${startX} ${py} C ${midX} ${py} ${midX} ${cy} ${endX} ${cy}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
+  const busX = roundCoord(startX + (endX - startX) * 0.45);
+
+  if (routing === 'sharp') {
+    return {
+      path: `M ${startX} ${py} L ${busX} ${py} L ${busX} ${cy} L ${endX} ${cy}`,
+      startPoint,
+      endPoint,
+    };
+  }
+
   const dir = dy > 0 ? 1 : -1;
   const maxR = LAYOUT_METRICS.cornerRadius;
   const r1 = roundCoord(
-    Math.min(maxR, Math.abs(dy) / 2, Math.max(0, busX - pRight)),
+    Math.min(maxR, Math.abs(dy) / 2, Math.max(0, busX - startX)),
   );
   const r2 = roundCoord(
     Math.min(maxR, Math.abs(dy) / 2, Math.max(0, endX - busX)),
   );
 
-  return [
-    `M ${pRight} ${py}`,
-    `L ${roundCoord(busX - r1)} ${py}`,
-    `Q ${busX} ${py} ${busX} ${roundCoord(py + dir * r1)}`,
-    `L ${busX} ${roundCoord(cy - dir * r2)}`,
-    `Q ${busX} ${cy} ${roundCoord(busX + r2)} ${cy}`,
-    `L ${endX} ${cy}`,
-  ].join(' ');
+  return {
+    path: [
+      `M ${startX} ${py}`,
+      `L ${roundCoord(busX - r1)} ${py}`,
+      `Q ${busX} ${py} ${busX} ${roundCoord(py + dir * r1)}`,
+      `L ${busX} ${roundCoord(cy - dir * r2)}`,
+      `Q ${busX} ${cy} ${roundCoord(busX + r2)} ${cy}`,
+      `L ${endX} ${cy}`,
+    ].join(' '),
+    startPoint,
+    endPoint,
+  };
 }
 
 export function computeTreeLayout(data: TreeDiagramData): TreeLayoutResult {
@@ -424,10 +602,15 @@ export function computeTreeLayout(data: TreeDiagramData): TreeLayoutResult {
       id: placement.node.id,
       label: placement.node.label,
       layout: placement.layout,
+      style: placement.style,
+      rawStyle: placement.node.style,
       x: roundCoord(originX + placement.boxX),
       y: roundCoord(originY + placement.boxY),
       width: placement.boxW,
       height: placement.boxH,
+      padX: placement.padX,
+      fontSizePx: placement.fontSizePx,
+      lineHeightPx: placement.lineHeightPx,
       depth,
       parentId,
       childCount: placement.children.length,
@@ -444,21 +627,57 @@ export function computeTreeLayout(data: TreeDiagramData): TreeLayoutResult {
         layoutNode.id,
       );
 
-      let path: string;
+      const resolvedEdge = resolveEdgeStyle(
+        childItem.subtree.node.incomingEdgeStyle,
+        placement.node.style,
+      );
+
+      let geom: EdgePathGeometry;
       if (placement.layout === 'vertical') {
-        path = buildVerticalEdgePath(layoutNode, childNode);
+        geom = buildVerticalEdgePath(
+          layoutNode,
+          childNode,
+          resolvedEdge.routing,
+          resolvedEdge.startArrowhead,
+          resolvedEdge.endArrowhead,
+        );
       } else if (placement.layout === 'inline') {
-        path = buildInlineEdgePath(layoutNode, childNode);
+        geom = buildInlineEdgePath(
+          layoutNode,
+          childNode,
+          resolvedEdge.routing,
+          resolvedEdge.startArrowhead,
+          resolvedEdge.endArrowhead,
+        );
       } else {
-        path = buildHorizontalEdgePath(layoutNode, childNode);
+        geom = buildHorizontalEdgePath(
+          layoutNode,
+          childNode,
+          resolvedEdge.routing,
+          resolvedEdge.startArrowhead,
+          resolvedEdge.endArrowhead,
+        );
       }
 
       edges.push({
         id: `${layoutNode.id}->${childNode.id}`,
         fromId: layoutNode.id,
         toId: childNode.id,
-        path,
+        path: geom.path,
         layout: placement.layout,
+        style: resolvedEdge,
+        rawStyle: childItem.subtree.node.incomingEdgeStyle,
+        startPoint: geom.startPoint,
+        endPoint: geom.endPoint,
+        edgeStyle: resolvedEdge.routing,
+        arrowhead: resolvedEdge.endArrowhead,
+        startArrowhead: resolvedEdge.startArrowhead,
+        edgeColor: resolvedEdge.color,
+        hasCustomEdgeColor: resolvedEdge.hasCustomColor,
+        roughness: resolvedEdge.roughness,
+        strokeStyle: resolvedEdge.strokeStyle,
+        strokeWidth: resolvedEdge.strokeWidth,
+        opacity: resolvedEdge.opacity,
       });
     }
 

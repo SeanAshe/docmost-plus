@@ -10,7 +10,7 @@ import {
 } from '../src';
 import type { MindmapEditorHandle, TreeDiagramData } from '../src';
 
-type PresetKey = 'org' | 'default';
+type PresetKey = 'default' | 'org';
 type RightPanelMode = 'none' | 'svg' | 'json';
 
 interface SvgPreviewState {
@@ -33,8 +33,8 @@ function parseSvgDimensions(svg: string): { width: number; height: number } {
 export function App() {
   const editorRef = useRef<MindmapEditorHandle | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [preset, setPreset] = useState<PresetKey>('org');
-  const [initialData] = useState<TreeDiagramData>(() => createSampleOrgTree());
+  const [preset, setPreset] = useState<PresetKey>('default');
+  const [initialData] = useState<TreeDiagramData>(() => createDefaultTree());
   const [rightPanel, setRightPanel] = useState<RightPanelMode>('none');
   const [svgPreview, setSvgPreview] = useState<SvgPreviewState | null>(null);
   const [jsonText, setJsonText] = useState<string>('');
@@ -60,7 +60,6 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Clean up object URL when svgPreview changes or unmounts.
   useEffect(() => {
     return () => {
       if (svgPreview?.objectUrl) {
@@ -91,7 +90,6 @@ export function App() {
     setJsonError(null);
   }, []);
 
-  // Keep open right panel synchronized when user edits the tree.
   useEffect(() => {
     if (rightPanel === 'svg') {
       void refreshSvgPreview();
@@ -109,8 +107,8 @@ export function App() {
     showToast(
       'success',
       nextPreset === 'org'
-        ? '已切换至组织架构示例树（含水平 / 垂直 / 链式三种布局）'
-        : '已切换至默认起点模板',
+        ? '已加载组织架构测试数据（含水平 / 垂直 / 链式三种布局）'
+        : '已重置为空白单根节点画布',
     );
   };
 
@@ -164,7 +162,7 @@ export function App() {
       const valid = validateTreeDiagramData(parsed);
       if (!valid) {
         setJsonError(
-          'JSON 结构无效：需要 { version: 1, root: { id, label, layout?, children? } }',
+          'JSON 结构无效：需要 { version: 1, root: { id, label, layout?, style?, children? } }',
         );
         return;
       }
@@ -288,20 +286,20 @@ export function App() {
             }}
           />
 
-          {/* Preset Switcher */}
-          <button
-            type="button"
-            onClick={() => handleSwitchPreset('org')}
-            style={headerBtn(preset === 'org')}
-          >
-            组织架构示例
-          </button>
+          {/* Optional Playground-only Preset Switcher */}
           <button
             type="button"
             onClick={() => handleSwitchPreset('default')}
             style={headerBtn(preset === 'default')}
           >
-            默认起点
+            空白单节点
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchPreset('org')}
+            style={headerBtn(preset === 'org')}
+          >
+            组织架构测试数据
           </button>
         </div>
 
@@ -463,7 +461,7 @@ export function App() {
                 <code>&lt;img src=&quot;...mindmap.svg&quot; /&gt;</code>{' '}
                 效果，包含显式 <code>width/height/viewBox</code> 与内嵌{' '}
                 <code>&lt;metadata data-mindmap-source=&quot;1&quot;&gt;</code>
-                ，可随时无损还原编辑。
+                ，所有节点样式均可随时无损还原编辑。
               </div>
             </div>
           </aside>

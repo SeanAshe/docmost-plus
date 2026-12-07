@@ -35,6 +35,20 @@ function assertInsideCanvas(
 }
 
 describe('computeTreeLayout', () => {
+  it('createDefaultTree returns a clean single root node with empty children', () => {
+    const def = createDefaultTree();
+    expect(def.version).toBe(1);
+    expect(def.root.id).toBe('root');
+    expect(def.root.label).toBe('中心主题');
+    expect(def.root.layout).toBe('horizontal');
+    expect(def.root.children).toEqual([]);
+
+    const layout = computeTreeLayout(def);
+    expect(layout.nodes).toHaveLength(1);
+    expect(layout.edges).toHaveLength(0);
+    assertInsideCanvas(layout.nodes, layout.width, layout.height);
+  });
+
   it('lays out horizontal org-chart children left-to-right below parent with no overlaps', () => {
     const data: TreeDiagramData = {
       version: 1,
@@ -109,7 +123,6 @@ describe('computeTreeLayout', () => {
     expect(v1.x).toBe(v2.x);
     expect(v2.x).toBe(v3.x);
     expect(v22.x).toBeGreaterThan(v2.x);
-    // v3 must sit below v2's entire nested subtree (including v2-2)
     expect(v3.y).toBeGreaterThan(v22.y + v22.height);
   });
 
@@ -167,15 +180,87 @@ describe('computeTreeLayout', () => {
     );
   });
 
-  it('lays out default tree and rich SAMPLE_ORG_TREE with zero overlaps across all 3 mixed layouts', () => {
-    const defaultLayout = computeTreeLayout(createDefaultTree());
-    assertNoOverlaps(defaultLayout.nodes);
-    assertInsideCanvas(
-      defaultLayout.nodes,
-      defaultLayout.width,
-      defaultLayout.height,
-    );
+  it('scales node boxes dynamically across S/M/L/XL font sizes and stroke widths without overlaps across all 3 edge styles', () => {
+    const boxS = measureNodeBox('测试标题', { fontSize: 'S' });
+    const boxM = measureNodeBox('测试标题', { fontSize: 'M' });
+    const boxL = measureNodeBox('测试标题', { fontSize: 'L' });
+    const boxXL = measureNodeBox('测试标题', { fontSize: 'XL' });
+    const boxThick = measureNodeBox('测试标题', {
+      fontSize: 'XL',
+      strokeWidth: 4,
+      roughness: 2,
+    });
 
+    expect(boxM.width).toBeGreaterThan(boxS.width);
+    expect(boxL.width).toBeGreaterThan(boxM.width);
+    expect(boxXL.width).toBeGreaterThan(boxL.width);
+    expect(boxXL.height).toBeGreaterThan(boxL.height);
+    expect(boxThick.width).toBeGreaterThan(boxXL.width);
+
+    const styledTree: TreeDiagramData = {
+      version: 1,
+      root: {
+        id: 'r',
+        label: '超大根节点 XL',
+        layout: 'horizontal',
+        style: {
+          fontSize: 'XL',
+          strokeWidth: 4,
+          edgeStyle: 'curved',
+          arrowhead: 'triangle',
+        },
+        children: [
+          {
+            id: 'c1',
+            label: '直角连线 L',
+            layout: 'vertical',
+            style: { fontSize: 'L', edgeStyle: 'sharp', arrowhead: 'dot' },
+            children: [
+              { id: 'c1-1', label: '小号 S', style: { fontSize: 'S' } },
+              {
+                id: 'c1-2',
+                label: '代码节点 code()',
+                style: { fontFamily: 'code', fontSize: 'M' },
+              },
+            ],
+          },
+          {
+            id: 'c2',
+            label: '手写折线',
+            layout: 'inline',
+            style: {
+              fontFamily: 'hand-drawn',
+              fontSize: 'L',
+              edgeStyle: 'elbow',
+              arrowhead: 'none',
+            },
+            children: [
+              { id: 'c2-1', label: '链式子项 1', style: { fontSize: 'XL' } },
+              { id: 'c2-2', label: '链式子项 2', style: { fontSize: 'S' } },
+            ],
+          },
+        ],
+      },
+    };
+
+    const result = computeTreeLayout(styledTree);
+    assertNoOverlaps(result.nodes);
+    assertInsideCanvas(result.nodes, result.width, result.height);
+
+    const curvedEdge = result.edges.find((e) => e.fromId === 'r')!;
+    const sharpEdge = result.edges.find((e) => e.fromId === 'c1')!;
+    const elbowEdge = result.edges.find((e) => e.fromId === 'c2')!;
+
+    expect(curvedEdge.path).toContain(' C ');
+    expect(curvedEdge.arrowhead).toBe('triangle');
+    expect(sharpEdge.path).not.toContain(' Q ');
+    expect(sharpEdge.path).not.toContain(' C ');
+    expect(sharpEdge.arrowhead).toBe('dot');
+    expect(elbowEdge.path).toContain(' Q ');
+    expect(elbowEdge.arrowhead).toBe('none');
+  });
+
+  it('lays out rich SAMPLE_ORG_TREE with zero overlaps across all 3 mixed layouts', () => {
     const orgLayout = computeTreeLayout(SAMPLE_ORG_TREE);
     expect(orgLayout.nodes.length).toBeGreaterThan(40);
     expect(orgLayout.edges.length).toBe(orgLayout.nodes.length - 1);

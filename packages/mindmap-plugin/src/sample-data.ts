@@ -1,6 +1,9 @@
 import { cloneDiagramData } from './tree-ops';
 import type { TreeDiagramData } from './types';
 
+/**
+ * Clean single-root initial tree for new MindTree diagrams.
+ */
 export function createDefaultTree(): TreeDiagramData {
   return {
     version: 1,
@@ -8,46 +11,7 @@ export function createDefaultTree(): TreeDiagramData {
       id: 'root',
       label: '中心主题',
       layout: 'horizontal',
-      children: [
-        {
-          id: 'branch-1',
-          label: '核心模块',
-          layout: 'vertical',
-          children: [
-            { id: 'b1-1', label: '子模块 A' },
-            { id: 'b1-2', label: '子模块 B' },
-          ],
-        },
-        {
-          id: 'branch-2',
-          label: '协作流程',
-          layout: 'vertical',
-          children: [
-            {
-              id: 'b2-1',
-              label: '设计',
-              layout: 'inline',
-              children: [
-                {
-                  id: 'b2-2',
-                  label: '开发',
-                  layout: 'inline',
-                  children: [{ id: 'b2-3', label: '发布' }],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          id: 'branch-3',
-          label: '文档说明',
-          layout: 'vertical',
-          children: [
-            { id: 'b3-1', label: '快速开始' },
-            { id: 'b3-2', label: '架构概览' },
-          ],
-        },
-      ],
+      children: [],
     },
   };
 }
