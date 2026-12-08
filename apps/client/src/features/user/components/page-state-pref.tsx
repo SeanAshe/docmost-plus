@@ -1,10 +1,11 @@
-import { Button, Menu, Select, Text } from "@mantine/core";
+import { Button, Menu, Select, Text, Tooltip } from "@mantine/core";
 import {
   IconCheck,
   IconChevronDown,
   IconEye,
   IconPencil,
 } from "@tabler/icons-react";
+import { useHotkeys } from "@mantine/hooks";
 import { useAtom } from "jotai";
 import { userAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { updateUser } from "@/features/user/services/user-service.ts";
@@ -90,19 +91,49 @@ export function PageEditModeToggle({ pageId }: { pageId?: string }) {
   const currentMode =
     modes.find((mode) => mode.value === editMode) ?? modes[0];
 
+  useHotkeys(
+    [
+      [
+        "ctrl+Q",
+        (event) => {
+          if (event.isComposing) return;
+          const modalOpen = Array.from(
+            document.querySelectorAll('[aria-modal="true"], [role="dialog"]'),
+          ).some((el) => el.getClientRects().length > 0);
+          if (modalOpen) return;
+          event.preventDefault();
+          changeEditMode(
+            editMode === PageEditMode.Edit
+              ? PageEditMode.Read
+              : PageEditMode.Edit,
+          );
+        },
+        { preventDefault: false },
+      ],
+    ],
+    [],
+    true,
+  );
+
   return (
     <Menu position="bottom-start" width={160}>
       <Menu.Target>
-        <Button
-          size="compact-sm"
-          variant="default"
-          className={classes.modeButton}
-          c="var(--mantine-color-dark-light-color)"
-          leftSection={<currentMode.Icon size={16} />}
-          rightSection={<IconChevronDown size={14} />}
+        <Tooltip
+          label={`${currentMode.label} (Ctrl+Q)`}
+          openDelay={250}
+          withArrow
         >
-          {currentMode.label}
-        </Button>
+          <Button
+            size="compact-sm"
+            variant="default"
+            className={classes.modeButton}
+            c="var(--mantine-color-dark-light-color)"
+            leftSection={<currentMode.Icon size={16} />}
+            rightSection={<IconChevronDown size={14} />}
+          >
+            {currentMode.label}
+          </Button>
+        </Tooltip>
       </Menu.Target>
 
       <Menu.Dropdown>
