@@ -3,7 +3,6 @@ import {
   Group,
   Center,
   Text,
-  Badge,
   ActionIcon,
   Tooltip,
   getDefaultZIndex,
@@ -15,8 +14,9 @@ import {
   IconDownload,
   IconRosetteDiscountCheckFilled,
 } from "@tabler/icons-react";
-import { buildPageUrl } from "@/features/page/page.utils";
-import { getPageIcon } from "@/lib";
+import { buildPageUrl, getPageTitle } from "@/features/page/page.utils";
+import { PageListIcon } from "@/components/common/page-list-icon";
+import { Tag } from "@/components/ui/tag";
 import {
   IAttachmentSearch,
   IPageSearch,
@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 import { timeAgo } from "@/lib/time.ts";
 import { VERIFIED_STATUSES } from "@/ee/page-verification/page-verification.constants";
 import {
-  getStatusCssColor,
+  getStatusTextClassName,
   getStatusLabel,
 } from "@/ee/page-verification/components/verification-status";
 
@@ -34,6 +34,7 @@ interface SearchResultItemProps {
   result: IPageSearch | IAttachmentSearch;
   isAttachmentResult: boolean;
   showSpace?: boolean;
+  onSelect?: (pageId: string) => void;
 }
 
 // Spotlight hardcodes tabIndex={-1} after spreading props; a ref wins and
@@ -44,10 +45,27 @@ const makeActionTabbable = (el: HTMLElement | null) => {
   }
 };
 
+export function SearchResultLink(props: {
+  to: string;
+  className?: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Spotlight.Action
+      component={Link}
+      ref={makeActionTabbable}
+      style={{ userSelect: "none" }}
+      {...props}
+    />
+  );
+}
+
 export function SearchResultItem({
   result,
   isAttachmentResult,
   showSpace,
+  onSelect,
 }: SearchResultItemProps) {
   const { t } = useTranslation();
 
@@ -62,16 +80,13 @@ export function SearchResultItem({
     };
 
     return (
-      <Spotlight.Action
-        component={Link}
-        ref={makeActionTabbable}
-        //@ts-ignore
+      <SearchResultLink
+        onClick={() => onSelect?.(attachmentResult.pageId)}
         to={buildPageUrl(
           attachmentResult.space.slug,
           attachmentResult.page.slugId,
           attachmentResult.page.title,
         )}
-        style={{ userSelect: "none" }}
       >
         <Group wrap="nowrap" w="100%">
           <Center>
@@ -95,14 +110,7 @@ export function SearchResultItem({
                 {attachmentResult.space.name} • {attachmentResult.page.title}
               </Text>
               {showSpace && attachmentResult.space.archivedAt && (
-                <Badge
-                  variant="light"
-                  size="xs"
-                  color="gray"
-                  style={{ flexShrink: 0 }}
-                >
-                  {t("Archived")}
-                </Badge>
+                <Tag style={{ flexShrink: 0 }}>{t("Archived")}</Tag>
               )}
             </Group>
 
@@ -125,12 +133,17 @@ export function SearchResultItem({
             zIndex={getDefaultZIndex("max")}
             withArrow
           >
-            <ActionIcon variant="subtle" color="gray" onClick={handleDownload}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={t("Download attachment")}
+              onClick={handleDownload}
+            >
               <IconDownload size={18} />
             </ActionIcon>
           </Tooltip>
         </Group>
-      </Spotlight.Action>
+      </SearchResultLink>
     );
   } else {
     const pageResult = result as IPageSearch;
@@ -141,10 +154,8 @@ export function SearchResultItem({
       ? getStatusLabel(verificationStatus, t)
       : undefined;
     return (
-      <Spotlight.Action
-        component={Link}
-        ref={makeActionTabbable}
-        //@ts-ignore
+      <SearchResultLink
+        onClick={() => onSelect?.(pageResult.id)}
         to={buildPageUrl(
           pageResult.space.slug,
           pageResult.slugId,
@@ -153,10 +164,11 @@ export function SearchResultItem({
           pageResult.matchedText,
           pageResult.wholeWord
         )}
-        style={{ userSelect: "none" }}
       >
         <Group wrap="nowrap" w="100%">
-          <Center>{getPageIcon(pageResult?.icon)}</Center>
+          <Center>
+            <PageListIcon icon={pageResult.icon} />
+          </Center>
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -171,12 +183,12 @@ export function SearchResultItem({
                       size={16}
                       role="img"
                       aria-label={verificationLabel}
-                      color={getStatusCssColor(verificationStatus)}
+                      className={getStatusTextClassName(verificationStatus)}
                       style={{ flexShrink: 0 }}
                     />
                   </Tooltip>
                 )}
-                <Text truncate>{pageResult.title || t("Untitled")}</Text>
+                <Text truncate>{getPageTitle(pageResult.title, false, t)}</Text>
               </Group>
               <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
                 {timeAgo(pageResult.updatedAt)}
@@ -185,18 +197,12 @@ export function SearchResultItem({
 
             {showSpace && pageResult.space && (
               <Group justify="space-between" gap="xs">
-                <Badge variant="light" size="xs" color="gray">
-                  {pageResult.space.name}
-                </Badge>
-                {pageResult.space.archivedAt && (
-                  <Badge variant="light" size="xs" color="gray">
-                    {t("Archived")}
-                  </Badge>
-                )}
+                <Tag>{pageResult.space.name}</Tag>
+                {pageResult.space.archivedAt && <Tag>{t("Archived")}</Tag>}
               </Group>
             )}
 
-            {pageResult?.highlight && (
+            {pageResult.highlight && (
               <Text
                 opacity={0.6}
                 size="xs"
@@ -210,7 +216,7 @@ export function SearchResultItem({
             )}
           </div>
         </Group>
-      </Spotlight.Action>
+      </SearchResultLink>
     );
   }
 }

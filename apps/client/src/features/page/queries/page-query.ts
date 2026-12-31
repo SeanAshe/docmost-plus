@@ -19,28 +19,29 @@ import {
   movePage,
   getPageBreadcrumbs,
   getRecentChanges,
+  getRecentlyViewedPages,
   getCreatedByPages,
   getAllSidebarPages,
   getDeletedPages,
   restorePage,
 } from "@/features/page/services/page-service";
 import {
-  IMovePage,
   IPage,
   IPageInput,
   SidebarPagesParams,
 } from "@/features/page/types/page.types";
 import { notifications } from "@mantine/notifications";
 import { IPagination, QueryParams } from "@/lib/types.ts";
+import { retryNetworkError } from "@/lib/api-error";
 import { queryClient } from "@/main.tsx";
-import { buildTree } from "@/features/page/tree/utils";
+import { buildTree, toSpaceTreeNode } from "@/features/page/tree/utils";
 import { useEffect } from "react";
 import { validate as isValidUuid } from "uuid";
 import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { treeDataAtom } from "@/features/page/tree/atoms/tree-data-atom";
 import { treeModel } from "@/features/page/tree/model/tree-model";
-import { SpaceTreeNode } from "@/features/page/tree/types";
+import { NOTIFICATION_KEY } from "@/features/notification/queries/notification-query";
 import { useQueryEmit } from "@/features/websocket/use-query-emit";
 
 export function usePageQuery(
@@ -52,6 +53,7 @@ export function usePageQuery(
     queryFn: () => getPageById(pageInput),
     enabled: !!pageInput.pageId,
     staleTime: 5 * 60 * 1000,
+    retry: retryNetworkError,
     ...options,
   });
 
@@ -127,6 +129,7 @@ export function updatePageData(data: IPage) {
     data.id,
     data.title,
     data.icon,
+    data.updatedAt,
   );
 }
 
@@ -197,9 +200,7 @@ export function useDeletePageMutation(spaceId?: string) {
 }
 
 export function useMovePageMutation() {
-  return useMutation<void, Error, IMovePage>({
-    mutationFn: (data) => movePage(data),
-  });
+  return useMutation({ mutationFn: movePage });
 }
 
 export function useRestorePageMutation() {
@@ -215,18 +216,7 @@ export function useRestorePageMutation() {
       // Check if the page already exists in the tree (it shouldn't)
       if (!treeModel.find(treeData, restoredPage.id)) {
         // Create the tree node data with hasChildren from backend
-        const nodeData: SpaceTreeNode = {
-          id: restoredPage.id,
-          slugId: restoredPage.slugId,
-          name: restoredPage.title || "Untitled",
-          icon: restoredPage.icon,
-          position: restoredPage.position,
-          spaceId: restoredPage.spaceId,
-          parentPageId: restoredPage.parentPageId,
-          hasChildren: restoredPage.hasChildren || false,
-          isBase: restoredPage.isBase,
-          children: [],
-        };
+        const nodeData = toSpaceTreeNode(restoredPage);
 
         // Determine the parent and index
         const parentId = restoredPage.parentPageId || null;
@@ -331,6 +321,17 @@ export async function fetchAllAncestorChildren(params: SidebarPagesParams) {
   return buildTree(allItems);
 }
 
+export const RECENTLY_VIEWED_PAGES_KEY = ["recently-viewed-pages"];
+
+export function useRecentlyViewedPagesQuery() {
+  return useQuery({
+    queryKey: RECENTLY_VIEWED_PAGES_KEY,
+    queryFn: ({ signal }) => getRecentlyViewedPages(signal),
+    gcTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
 const recentChangesQuery = (spaceId?: string) =>
   infiniteQueryOptions({
     queryKey: ["recent-changes", spaceId],
@@ -411,6 +412,7 @@ export function invalidateOnCreatePage(data: Partial<IPage>) {
     slugId: data.slugId,
     spaceId: data.spaceId,
     title: data.title,
+    updatedAt: data.updatedAt,
   };
 
   //update all sidebar pages
@@ -496,6 +498,7 @@ export function invalidateOnUpdatePage(
   id: string,
   title: string,
   icon: string,
+  updatedAt?: Date,
 ) {
   //update all sidebar pages
   getChildrenCacheKeys(parentPageId, spaceId).forEach((queryKey) => {
@@ -513,6 +516,7 @@ export function invalidateOnUpdatePage(
                     ...sidebarPage,
                     ...(title !== undefined ? { title } : {}),
                     ...(icon !== undefined ? { icon } : {}),
+                    ...(updatedAt && { updatedAt }),
                   }
                 : sidebarPage,
             ),
@@ -561,7 +565,7 @@ export function updateCacheOnMovePage(
     const remainingChildren =
       oldParentCache?.pages.flatMap((p) => p.items).length ?? 0;
 
-    if (remainingChildren === 0) {
+    if (oldParentCache && remainingChildren === 0) {
       // Update hasChildren in all caches where old parent appears
       const allSideBarMatches = queryClient.getQueriesData({
         predicate: (query) =>
@@ -645,7 +649,7 @@ export function updateCacheOnMovePage(
   }
 }
 
-export function refreshPageTrashQueries(spaceId?: string) {
+export async function refreshPageTrashQueries(spaceId?: string) {
   // A parent can be trashed or restored while its descendants are outside the loaded tree.
   const affected = ({ queryKey: [key, type, favoriteSpaceId], state }: Query) => {
     if (key === "pages") {
@@ -660,7 +664,10 @@ export function refreshPageTrashQueries(spaceId?: string) {
   };
 
   queryClient.removeQueries({ predicate: affected, type: "inactive" });
-  return queryClient.invalidateQueries({ predicate: affected });
+  await Promise.all([
+    queryClient.resetQueries({ queryKey: NOTIFICATION_KEY }),
+    queryClient.invalidateQueries({ predicate: affected }),
+  ]);
 }
 
 export function invalidateOnDeletePage(pageId: string, spaceId?: string) {

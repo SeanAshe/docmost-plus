@@ -16,6 +16,11 @@ export class PageIdDto {
   pageId: string;
 }
 
+export class PageVisitDto {
+  @IsUUID()
+  pageId: string;
+}
+
 export class SpaceIdDto {
   @IsUUID()
   spaceId: string;
@@ -34,6 +39,10 @@ export class PageInfoDto extends PageIdDto {
   @IsOptional()
   @IsBoolean()
   includeContent: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  includeProperties?: boolean;
 
   @IsOptional()
   @Transform(({ value }) => value?.toLowerCase())

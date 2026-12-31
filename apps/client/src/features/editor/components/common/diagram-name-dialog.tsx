@@ -1,4 +1,4 @@
-import { Button, Group, Modal, TextInput } from "@mantine/core";
+import { Button, Modal, TextInput } from "@mantine/core";
 import type { Editor } from "@tiptap/core";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +15,7 @@ import {
   pageDiagramNames,
   suggestDiagramName,
 } from "./diagram-name";
+import { ModalFooter } from "@/components/ui/modal-footer";
 
 function updateDiagramReferences(
   editor: Editor,
@@ -127,14 +128,14 @@ export function DiagramNameDialog({
             setError("");
           }}
         />
-        <Group justify="flex-end" mt="md">
+        <ModalFooter>
           <Button variant="default" onClick={onClose} disabled={saving}>
             {t("Cancel")}
           </Button>
           <Button type="submit" loading={saving} disabled={!value.trim()}>
             {creating ? t("Continue") : t("Rename")}
           </Button>
-        </Group>
+        </ModalFooter>
       </form>
     </Modal>
   );

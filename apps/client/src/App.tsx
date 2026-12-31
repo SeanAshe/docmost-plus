@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "@/components/layouts/global/layout.tsx";
 import WorkspaceLocaleLayout from "@/features/workspace/components/workspace-locale-layout.tsx";
@@ -10,6 +10,7 @@ import { lazyWithPrefetch, prefetchLazyComponents } from "@/lib/lazy-prefetch.ts
 import { useTranslation } from "react-i18next";
 import { useRedirectToCloudSelect } from "@/ee/hooks/use-redirect-to-cloud-select.tsx";
 import { useTrackOrigin } from "@/hooks/use-track-origin";
+import { usePrintColorScheme } from "@/hooks/use-print-color-scheme";
 import AnnouncementBanners from "@/ee/announcement/components/announcement-banners.tsx";
 
 
@@ -85,6 +86,12 @@ const VerifiedPages = lazyWithPrefetch(
 const Announcements = lazyWithPrefetch(
   () => import("@/ee/announcement/pages/announcements"),
 );
+const WorkspaceAnalytics = lazyWithPrefetch(
+  () => import("@/ee/analytics/pages/workspace-analytics"),
+);
+const SpaceAnalytics = lazyWithPrefetch(
+  () => import("@/ee/analytics/pages/space-analytics"),
+);
 const TemplateList = lazyWithPrefetch(() => import("@/ee/template/pages/template-list"));
 const TemplateEditor = lazyWithPrefetch(
   () => import("@/ee/template/pages/template-editor"),
@@ -102,11 +109,16 @@ const Integrations = lazyWithPrefetch(
 const Connections = lazyWithPrefetch(
   () => import("@/features/integration/pages/connections.tsx"),
 );
+// Dev-only component gallery; production builds drop it.
+const UiKitPage = import.meta.env.DEV
+  ? lazy(() => import("@/theme/ui-kit/ui-kit-page"))
+  : null;
 
 export default function App() {
   const { t } = useTranslation();
   useRedirectToCloudSelect();
   useTrackOrigin();
+  usePrintColorScheme();
 
   useEffect(() => {
     // the dev server would transform every route module on each reload
@@ -183,6 +195,7 @@ export default function App() {
         )}
 
         <Route path={"/pdf-render/:pageId"} element={<PdfRenderPage />} />
+        {UiKitPage && <Route path={"/dev/ui-kit"} element={<UiKitPage />} />}
         <Route path={"/p/:pageSlug"} element={<PageRedirect />} />
         <Route
           path={"/integrations/slack/link"}
@@ -206,6 +219,7 @@ export default function App() {
           />
           <Route path={"/s/:spaceSlug"} element={<SpaceHome />} />
           <Route path={"/s/:spaceSlug/trash"} element={<SpaceTrash />} />
+          <Route path={"/s/:spaceSlug/analytics"} element={<SpaceAnalytics />} />
           <Route
             path={"/s/:spaceSlug/p/:pageSlug"}
             element={<PageRoute />}
@@ -244,6 +258,7 @@ export default function App() {
             <Route path={"verifications"} element={<VerifiedPages />} />
             <Route path={"integrations"} element={<Integrations />} />
             <Route path={"announcements"} element={<Announcements />} />
+            <Route path={"analytics"} element={<WorkspaceAnalytics />} />
             {!isCloud() && <Route path={"license"} element={<License />} />}
             {isCloud() && <Route path={"billing"} element={<Billing />} />}
           </Route>

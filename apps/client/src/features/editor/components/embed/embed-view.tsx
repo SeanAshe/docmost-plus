@@ -1,6 +1,7 @@
 import { NodeViewProps, NodeViewWrapper, useEditorState } from "@tiptap/react";
 import React, { useMemo, useCallback, useState } from "react";
 import clsx from "clsx";
+import { PrintLabel } from "@/features/editor/components/common/print-label";
 import {
   ActionIcon,
   Button,
@@ -14,7 +15,6 @@ import {
   Tooltip,
 } from "@mantine/core";
 import {
-  IconCheck,
   IconDots,
   IconEdit,
   IconExternalLink,
@@ -38,6 +38,7 @@ import {
   sanitizeUrl,
 } from "@docmost/editor-ext";
 import { RadioMenuItem } from "@/components/ui/radio-menu-item";
+import { OptionCheck } from "@/components/ui/option-check";
 import { ResizableWrapper } from "../common/resizable-wrapper";
 import { EmbedProviderIcon } from "./embed-provider-icon";
 import classes from "./embed-view.module.css";
@@ -122,7 +123,11 @@ export default function EmbedView(props: NodeViewProps) {
   return (
     <NodeViewWrapper data-drag-handle className={classes.embedNodeView}>
       {embed ? (
-        <div className={classes.embedContainer} data-align={align}>
+        <>
+        <div
+          className={clsx(classes.embedContainer, "print-hide")}
+          data-align={align}
+        >
           <ResizableWrapper
             initialWidth={nodeWidth || 800}
             initialHeight={nodeHeight || 600}
@@ -215,10 +220,9 @@ export default function EmbedView(props: NodeViewProps) {
                             aria-checked={align === value}
                             leftSection={<Icon size={14} />}
                             rightSection={
-                              align === value ? (
-                                <IconCheck size={14} aria-hidden />
-                              ) : null
+                              align === value ? <OptionCheck /> : null
                             }
+                            fw={align === value ? 500 : undefined}
                             onClick={() => updateAttributes({ align: value })}
                           >
                             {t(label)}
@@ -262,6 +266,14 @@ export default function EmbedView(props: NodeViewProps) {
             />
           </ResizableWrapper>
         </div>
+        <PrintLabel
+          label={t("{{provider}}: {{url}}", {
+            provider: embed.label,
+            url: embed.linkUrl,
+          })}
+          href={embed.linkUrl}
+        />
+        </>
       ) : (
         <Popover
           width={300}
@@ -334,6 +346,7 @@ function EmbedLinkForm({
     <form onSubmit={form.onSubmit(({ url }) => onSubmit(url))}>
       <FocusTrap active={true}>
         <TextInput
+          aria-label={placeholder}
           placeholder={placeholder}
           key={form.key("url")}
           {...form.getInputProps("url")}

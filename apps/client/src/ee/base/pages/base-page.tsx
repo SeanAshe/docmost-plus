@@ -6,7 +6,10 @@ import { BasePageView } from "@/ee/base/components/base-view";
 import { BaseTableSkeleton } from "@/ee/base/components/base-table-skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePageQuery } from "@/features/page/queries/page-query";
+import { usePageVisit } from "@/features/page/hooks/use-page-visit";
+import { useGetSpaceBySlugQuery } from "@/features/space/queries/space-query";
 import { getPageTitle } from "@/features/page/page.utils";
+import { getBlockingError } from "@/lib/api-error";
 import { useHasFeature } from "@/ee/hooks/use-feature";
 import { Feature } from "@/ee/features";
 
@@ -14,7 +17,12 @@ export default function BasePage() {
   const { pageId } = useParams<{ pageId: string }>();
   const { t } = useTranslation();
   const hasBases = useHasFeature(Feature.BASES);
-  const { data: page, isLoading, isError } = usePageQuery({ pageId });
+  const pageQuery = usePageQuery({ pageId });
+  const { data: page, isLoading } = pageQuery;
+  const isError = !!getBlockingError(pageQuery);
+  const base = !isError && page?.isBase && !page.deletedAt ? page : undefined;
+  const space = useGetSpaceBySlugQuery(base?.space?.slug);
+  usePageVisit(pageId, base, space.isSuccess ? space.data : undefined);
 
   if (!pageId) {
     return (

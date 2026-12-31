@@ -10,11 +10,13 @@ import React, {
 import {
   MessageType,
   WebSocketStatus,
+  onAuthenticationFailedParameters,
   onStatelessParameters,
 } from "@hocuspocus/provider";
 import type { Doc as YDoc } from "yjs";
 import type { PageDraftCache } from "./hooks/page-draft-cache";
 import { notifications } from "@mantine/notifications";
+import { NOTIFICATION_KEY } from "@/features/notification/queries/notification-query";
 import {
   HocuspocusProviderWebsocketComponent,
   HocuspocusRoom,
@@ -28,6 +30,7 @@ import {
   useEditorState,
 } from "@tiptap/react";
 import { createDocument } from "@tiptap/core";
+import { HtmlBlockEditorProvider } from "@/ee/html-block/components/html-block-editor-provider";
 import { EditorState } from "@tiptap/pm/state";
 import { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
@@ -50,6 +53,7 @@ import {
   showReadOnlyCommentPopupAtom,
 } from "@/features/comment/atoms/comment-atom";
 import CommentDialog from "@/features/comment/components/comment-dialog";
+import { BlockHandle } from "@/features/editor/components/block-handle/block-handle";
 import { EditorBubbleMenu } from "@/features/editor/components/bubble-menu/bubble-menu";
 import { ReadonlyBubbleMenu } from "@/features/editor/components/bubble-menu/readonly-bubble-menu";
 import TableMenu from "@/features/editor/components/table/table-menu.tsx";
@@ -72,7 +76,9 @@ import SearchNavigationDialog from "@/features/editor/components/search-and-repl
 import { useSearchNavigationParams } from "@/features/editor/components/search-and-replace/use-search-navigation-params.ts";
 import { useDebouncedCallback, useDocumentVisibility } from "@mantine/hooks";
 import { useIdle } from "@/hooks/use-idle.ts";
+import { useFirstPageVisibility } from "@/hooks/use-first-page-visibility";
 import { queryClient } from "@/main.tsx";
+import { redirectToLogin } from "@/lib/api-client";
 import { IPage } from "@/features/page/types/page.types.ts";
 import { useParams, useSearchParams } from "react-router-dom";
 import { extractPageSlugId, platformModifierKey } from "@/lib";
@@ -124,9 +130,17 @@ export default function PageEditor({
   const { pageSlug } = useParams();
   const slugId = extractPageSlugId(pageSlug);
   const [socket] = useState(getCollabSocket);
-  const hasCollabToken = !!collabQuery?.token;
+  const { ready } = useFirstPageVisibility(pageId);
+  const canConnect = ready && !!collabQuery?.token;
   const [syncedDocument, setSyncedDocument] = useState<YDoc | null>(null);
   const [roomDeniedWrite, setRoomDeniedWrite] = useState(false);
+  const [roomVersion, setRoomVersion] = useState(0);
+  // A new token callback makes Hocuspocus replace the provider in order,
+  // keeping the same document and waiting for the server to grant access.
+  const roomToken = useCallback(
+    () => collabQuery?.token,
+    [collabQuery?.token, roomVersion],
+  );
   const handledWriteRefusal = useRef(false);
   const reconnecting = useRef(false);
   const setUnlockedPage = useSetAtom(unlockedVerifiedPageIdAtom);
@@ -142,18 +156,20 @@ export default function PageEditor({
   }, [t]);
   const { editMode, isCheckingLock, isLocked } = usePageEditMode(pageId);
   const verifiedReadOnly = isLocked && editMode === PageEditMode.Read;
-  const canReplayDrafts = editable && !roomDeniedWrite && !isCheckingLock && editMode === PageEditMode.Edit;
+  // leave drafts for another tab until this one can sync
+  const canReplayDrafts =
+    ready && editable && !roomDeniedWrite && !isCheckingLock && editMode === PageEditMode.Edit;
   const localDoc = usePageYdoc(pageId, user?.id, onStorageError, canReplayDrafts, verifiedReadOnly);
-  const canMountEditor = Boolean(hasCollabToken && user && localDoc);
+  const canMountEditor = Boolean(canConnect && user && localDoc);
   const showStatic =
     !canMountEditor ||
     !(localDoc.hasCachedDocument || syncedDocument === localDoc.ydoc);
 
   useEffect(() => {
-    if (!hasCollabToken) return;
+    if (!canConnect) return;
     acquireCollabSocket();
     return () => releaseCollabSocket();
-  }, [hasCollabToken]);
+  }, [canConnect]);
 
   const restrictPage = (access: "read" | "none") => {
     setRoomDeniedWrite(true);
@@ -174,12 +190,23 @@ export default function PageEditor({
           error: Object.assign(new Error("Forbidden"), { status: 403 }),
         });
     }
-    if (access === "none") localDoc?.discardRejectedChanges(true);
+    if (access === "none") {
+      localDoc?.discardRejectedChanges(true);
+      void queryClient.resetQueries({ queryKey: NOTIFICATION_KEY });
+    }
   };
 
   const handleStateless = ({ payload }: onStatelessParameters) => {
     try {
       const message = JSON.parse(payload);
+      if (message?.type === "session.ended") {
+        redirectToLogin({ loggedOut: true });
+        return;
+      }
+      if (message?.type === "page.reauthenticate") {
+        if (roomDeniedWrite) setRoomVersion((version) => version + 1);
+        return;
+      }
       if (message?.type === "page.permissions") {
         restrictPage(message.access);
         return;
@@ -200,7 +227,13 @@ export default function PageEditor({
     }
   };
 
-  const handleAuthenticationFailed = () => {
+  const handleAuthenticationFailed = ({
+    reason,
+  }: onAuthenticationFailedParameters) => {
+    if (reason === "session.ended") {
+      redirectToLogin({ loggedOut: true });
+      return;
+    }
     const payload = jwtDecode(collabQuery?.token);
     const now = Date.now().valueOf() / 1000;
     const isTokenExpired = now >= payload.exp;
@@ -225,7 +258,7 @@ export default function PageEditor({
           <HocuspocusRoom
             name={`page.${pageId}`}
             document={localDoc.ydoc}
-            token={collabQuery.token}
+            token={roomToken}
             flushDelay={500}
             onOpen={() => {
               if (!reconnecting.current) return;
@@ -582,7 +615,9 @@ function CollabPageEditor({
   return (
     <div className="editor-container" style={{ position: "relative" }}>
       <div ref={menuContainerRef}>
-        <EditorContent editor={editor} />
+        <HtmlBlockEditorProvider editor={editor}>
+          <EditorContent editor={editor} />
+        </HtmlBlockEditorProvider>
 
         {editor && (
           <SearchAndReplaceDialog
@@ -595,6 +630,7 @@ function CollabPageEditor({
         <MicrosoftFullscreenModal />
         {editor && canType && editorIsEditable && (
           <div>
+            <BlockHandle editor={editor} />
             <EditorAiMenu editor={editor} />
             <EditorLinkMenu editor={editor} />
             <EditorBubbleMenu editor={editor} />

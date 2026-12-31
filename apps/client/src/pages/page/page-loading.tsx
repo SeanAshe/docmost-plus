@@ -18,17 +18,15 @@ import type { IPage } from "@/features/page/types/page.types";
 import { userAtom } from "@/features/user/atoms/current-user-atom";
 import { PageEditMode } from "@/features/user/types/user.types";
 import { extractPageSlugId } from "@/lib";
+import { getBlockingError, isAccessError } from "@/lib/api-error";
 
 // Fetch the page alongside the first download of the editor chunk.
 export function PageRouteFallback() {
   const { pageSlug } = useParams();
-  const {
-    data: page,
-    error,
-    refetch,
-  } = usePageQuery({ pageId: extractPageSlugId(pageSlug) });
-  if (error) return <PageLoadError error={error} onRetry={refetch} />;
-  return <PageLoading page={page} />;
+  const pageQuery = usePageQuery({ pageId: extractPageSlugId(pageSlug) });
+  const error = getBlockingError(pageQuery);
+  if (error) return <PageLoadError error={error} onRetry={pageQuery.refetch} />;
+  return <PageLoading page={pageQuery.data} />;
 }
 
 export function PageLoadError({
@@ -39,7 +37,7 @@ export function PageLoadError({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  if ([401, 403, 404].includes(error?.status)) {
+  if (isAccessError(error)) {
     return (
       <EmptyState
         icon={IconFileOff}
@@ -128,7 +126,11 @@ export function PageLoading({ page }: { page?: IPage }) {
 export function BaseLoadingTitle({ title }: { title: string | null | undefined }) {
   const { t } = useTranslation();
   return (
-    <h1 className={clsx(classes.loadingTitle, classes.loadingBaseTitle)} dir="auto">
+    <h1
+      className={clsx(classes.loadingTitle, classes.loadingBaseTitle)}
+      data-empty={!title || undefined}
+      dir="auto"
+    >
       {getPageTitle(title, true, t)}
     </h1>
   );
@@ -175,16 +177,20 @@ export function PageLoadingContent({
           <div className={classes.toolbarSpacer} aria-hidden />
         )}
         {preview?.editable && !preview.isBase && !hasCover && (
-          <div className={classes.coverRow} aria-hidden />
+          <div className={classes.titleActions} aria-hidden />
         )}
         <div className={classes.loadingContent}>
           {preview ? (
-            <h1 className={classes.loadingTitle} dir="auto">
+            <h1
+              className={classes.loadingTitle}
+              data-empty={!preview.title || undefined}
+              dir="auto"
+            >
               {getPageTitle(preview.title, preview.isBase, t)}
             </h1>
           ) : (
             <div className={classes.loadingTitlePlaceholder}>
-              <Skeleton width="45%" height="2.5rem" animate={false} />
+              <Skeleton width="45%" height="1em" animate={false} />
             </div>
           )}
         </div>

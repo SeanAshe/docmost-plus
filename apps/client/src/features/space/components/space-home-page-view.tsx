@@ -10,12 +10,14 @@ import { PagesByLabelContext } from "@/features/editor/components/pages-by-label
 import { SpaceHomeContext } from "@/features/editor/components/subpages/space-home-context";
 import { BaseView } from "@/ee/base/components/base-view";
 import { usePageQuery } from "@/features/page/queries/page-query.ts";
+import { usePageVisit } from "@/features/page/hooks/use-page-visit";
 import { buildPageUrl } from "@/features/page/page.utils.ts";
 import { userAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { DocumentTitle } from "@/components/ui/document-title.tsx";
 import SpacePublicNotice from "@/features/public-space/components/space-public-notice.tsx";
 import SpaceHomePageSkeleton from "@/features/space/components/space-home-page-skeleton.tsx";
 import { PublicPageCover } from "@/features/page-cover/components/public-page-cover.tsx";
+import { getBlockingError } from "@/lib/api-error";
 import {
   ISpace,
   ISpaceHomePage,
@@ -34,13 +36,15 @@ export default function SpaceHomePageView({
 }: SpaceHomePageViewProps) {
   const { t } = useTranslation();
   const [user] = useAtom(userAtom);
-  const {
-    data: page,
-    isLoading,
-    isError,
-  } = usePageQuery(
+  const pageQuery = usePageQuery(
     { pageId: homePage.id },
     { staleTime: 0, refetchOnMount: true },
+  );
+  const { data: page, isLoading, isError, isFetchedAfterMount } = pageQuery;
+  usePageVisit(
+    homePage.id,
+    isFetchedAfterMount && !isError ? page : undefined,
+    space,
   );
 
   const fullPageWidth = user?.settings?.preferences?.fullPageWidth;
@@ -49,7 +53,7 @@ export default function SpaceHomePageView({
     return <SpaceHomePageSkeleton />;
   }
 
-  if (isError || !page || page.deletedAt) {
+  if (getBlockingError(pageQuery) || !page || page.deletedAt) {
     return <>{fallback}</>;
   }
 

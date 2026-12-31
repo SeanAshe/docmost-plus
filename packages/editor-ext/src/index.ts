@@ -23,6 +23,7 @@ export * from "./lib/mention";
 export * from "./lib/markdown";
 export * from "./lib/search-and-replace";
 export * from "./lib/embed-provider";
+export * from "./lib/youtube";
 export * from "./lib/subpages";
 export * from "./lib/recently-updated";
 export * from "./lib/items-by-label";
@@ -54,3 +55,7 @@ export {
   type DocxImageResolver,
 } from "./lib/prosemirror-docx";
 export * from "./lib/base-embed";
+
+export * from "./lib/cloud-storage";
+export { normalizeFolderView, type FolderView } from "./lib/folder-view";
+export * from "./lib/html-block";

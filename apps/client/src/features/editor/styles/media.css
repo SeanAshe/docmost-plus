@@ -8,7 +8,27 @@
     }
   }
 
-  .node-image, .node-video, .node-pdf, .node-excalidraw, .node-drawio, .node-mindmap, .node-diagram {
+  @media print {
+    [data-resize-container][data-node="video"] {
+      display: block !important;
+    }
+
+    [data-resize-container][data-node="video"] > [data-resize-wrapper] {
+      display: none !important;
+    }
+  }
+
+  .node-image,
+  .node-video,
+  .node-pdf,
+  .node-excalidraw,
+  .node-drawio,
+  .node-mindmap,
+  .node-diagram,
+  .node-cloudFile,
+  .node-cloudFolder,
+  .node-microsoftFile,
+  .node-microsoftFolder {
     &.ProseMirror-selectednode {
       outline: none;
     }

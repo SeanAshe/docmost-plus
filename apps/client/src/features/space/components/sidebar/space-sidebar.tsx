@@ -16,11 +16,10 @@ import {
   IconPlus,
   IconSearch,
   IconSettings,
-  IconStar,
-  IconStarFilled,
   IconTemplate,
   IconTrash,
 } from "@tabler/icons-react";
+import { IconChartTrendingUp } from "@/components/icons/icon-chart-trending-up";
 import {
   useSpaceWatchStatusQuery,
   useWatchSpaceMutation,
@@ -29,6 +28,11 @@ import {
 import classes from "./space-sidebar.module.css";
 import React from "react";
 import { useAtom } from "jotai";
+import { useMutation } from "@tanstack/react-query";
+import { notifications } from "@mantine/notifications";
+import { userAtom } from "@/features/user/atoms/current-user-atom";
+import { updateUser } from "@/features/user/services/user-service";
+import type { PageTreeSort } from "@/features/user/types/user.types";
 import { useTreeMutation } from "@/features/page/tree/hooks/use-tree-mutation.ts";
 import { Link, useLocation, useParams } from "react-router-dom";
 import clsx from "clsx";
@@ -45,12 +49,14 @@ import {
 import PageImportModal from "@/features/page/components/page-import-modal.tsx";
 import { useTranslation } from "react-i18next";
 import { SwitchSpace } from "./switch-space";
+import { PageTreeSortMenu } from "./page-tree-sort-menu";
 import ExportModal from "@/components/common/export-modal";
 import {
   useFavoriteIds,
   useAddFavoriteMutation,
   useRemoveFavoriteMutation,
 } from "@/features/favorite/queries/favorite-query";
+import { FavoriteIcon } from "@/features/favorite/components/favorite-icon";
 import { mobileSidebarAtom } from "@/components/layouts/global/hooks/atoms/sidebar-atom.ts";
 import { useToggleSidebar } from "@/components/layouts/global/hooks/hooks/use-toggle-sidebar.ts";
 import { searchSpotlight } from "@/features/search/constants";
@@ -58,6 +64,7 @@ const TemplatePickerModal = React.lazy(
   () => import("@/ee/template/components/template-picker-modal"),
 );
 import { useHasFeature } from "@/ee/hooks/use-feature";
+import { useAnalyticsDisabled } from "@/ee/analytics/hooks/use-analytics-disabled";
 import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
 import { Feature } from "@/ee/features";
 import { useExportDisabled } from "@/ee/security/hooks/use-export-disabled.ts";
@@ -73,10 +80,30 @@ export function SpaceSidebar() {
 
   const { spaceSlug } = useParams();
   const { data: space } = useGetSpaceBySlugQuery(spaceSlug);
+  const analyticsDisabled = useAnalyticsDisabled();
 
   const spaceRules = space?.membership?.permissions;
   const spaceAbility = useSpaceAbility(spaceRules);
+  const canManagePages = spaceAbility.can(
+    SpaceCaslAction.Manage,
+    SpaceCaslSubject.Page,
+  );
   const { handleCreate } = useTreeMutation(space?.id ?? "");
+  const [user, setUser] = useAtom(userAtom);
+  const sortMutation = useMutation({
+    scope: { id: "page-tree-sort" },
+    mutationFn: (pageTreeSort: PageTreeSort) => updateUser({ pageTreeSort }),
+    onSuccess: (updated) => setUser(updated),
+    onError: () => {
+      notifications.show({
+        message: t("Failed to update setting"),
+        color: "red",
+      });
+    },
+  });
+  const sortBy = sortMutation.isPending
+    ? sortMutation.variables
+    : user?.settings?.preferences?.pageTreeSort ?? "tree";
 
   if (!space) {
     return <></>;
@@ -162,10 +189,7 @@ export function SpaceSidebar() {
               </div>
             </UnstyledButton>
 
-            {spaceAbility.can(
-              SpaceCaslAction.Manage,
-              SpaceCaslSubject.Page,
-            ) && (
+            {canManagePages && (
               <UnstyledButton
                 className={classes.menu}
                 onClick={(event) => {
@@ -189,29 +213,40 @@ export function SpaceSidebar() {
         </div>
 
         <div className={clsx(classes.section, classes.sectionPages)}>
-          <Group className={classes.pagesHeader} justify="space-between">
-            <Text size="xs" fw={500} c="dimmed">
-              {t("Pages")}
-            </Text>
+          <Group
+            className={classes.pagesHeader}
+            justify="space-between"
+            wrap="nowrap"
+          >
+            <Group gap={6} wrap="nowrap">
+              <Text size="xs" fw={500} c="dimmed">
+                {t("Pages")}
+              </Text>
+              <PageTreeSortMenu
+                value={sortBy}
+                onChange={sortMutation.mutate}
+                canReorder={canManagePages}
+              />
+            </Group>
 
-            <Group gap="xs">
+            <Group gap="xs" wrap="nowrap">
               <SpaceMenu
                 spaceId={space.id}
-                canManagePages={spaceAbility.can(
+                analyticsDisabled={analyticsDisabled}
+                canManagePages={canManagePages}
+                canManageSettings={spaceAbility.can(
                   SpaceCaslAction.Manage,
-                  SpaceCaslSubject.Page,
+                  SpaceCaslSubject.Settings,
                 )}
                 onSpaceSettings={openSettings}
               />
 
-              {spaceAbility.can(
-                SpaceCaslAction.Manage,
-                SpaceCaslSubject.Page,
-              ) && (
+              {canManagePages && (
                 <Tooltip label={t("Create page")} withArrow position="right">
                   <ActionIcon
                     variant="default"
                     size={18}
+                    radius={4}
                     onClick={handleCreatePage}
                     aria-label={t("Create page")}
                   >
@@ -225,10 +260,8 @@ export function SpaceSidebar() {
           <div className={classes.pages}>
             <SpaceTree
               spaceId={space.id}
-              readOnly={spaceAbility.cannot(
-                SpaceCaslAction.Manage,
-                SpaceCaslSubject.Page,
-              )}
+              sortBy={sortBy}
+              readOnly={!canManagePages}
             />
           </div>
         </div>
@@ -245,12 +278,16 @@ export function SpaceSidebar() {
 
 interface SpaceMenuProps {
   spaceId: string;
+  analyticsDisabled: boolean;
   canManagePages: boolean;
+  canManageSettings: boolean;
   onSpaceSettings: () => void;
 }
 function SpaceMenu({
   spaceId,
+  analyticsDisabled,
   canManagePages,
+  canManageSettings,
   onSpaceSettings,
 }: SpaceMenuProps) {
   const { t } = useTranslation();
@@ -264,6 +301,7 @@ function SpaceMenu({
     { open: openTemplatePicker, close: closeTemplatePicker },
   ] = useDisclosure(false);
   const hasTemplates = useHasFeature(Feature.TEMPLATES);
+  const hasAnalytics = useHasFeature(Feature.ANALYTICS);
   const upgradeLabel = useUpgradeLabel();
   const { exportDisabled, exportDisabledLabel } = useExportDisabled(spaceSlug);
 
@@ -302,6 +340,7 @@ function SpaceMenu({
             <ActionIcon
               variant="default"
               size={18}
+              radius={4}
               aria-label={t("Space menu")}
             >
               <IconDots />
@@ -312,16 +351,7 @@ function SpaceMenu({
         <Menu.Dropdown>
           <Menu.Item
             onClick={handleToggleFavorite}
-            leftSection={
-              isFavorited ? (
-                <IconStarFilled
-                  size={16}
-                  color="var(--mantine-color-yellow-filled)"
-                />
-              ) : (
-                <IconStar size={16} />
-              )
-            }
+            leftSection={<FavoriteIcon favorited={isFavorited} />}
           >
             {isFavorited ? t("Remove from favorites") : t("Add to favorites")}
           </Menu.Item>
@@ -391,6 +421,26 @@ function SpaceMenu({
               >
                 {t("Space settings")}
               </Menu.Item>
+
+              {canManageSettings && !analyticsDisabled && (
+                <Tooltip
+                  label={upgradeLabel}
+                  disabled={hasAnalytics}
+                  position="right"
+                  withArrow
+                >
+                  <Menu.Item
+                    component={Link}
+                    to={`/s/${spaceSlug}/analytics`}
+                    onClick={hasAnalytics ? undefined : (e) => e.preventDefault()}
+                    leftSection={<IconChartTrendingUp size={16} />}
+                    data-disabled={!hasAnalytics || undefined}
+                    aria-disabled={!hasAnalytics || undefined}
+                  >
+                    {t("Analytics")}
+                  </Menu.Item>
+                </Tooltip>
+              )}
 
               <Menu.Item
                 component={Link}

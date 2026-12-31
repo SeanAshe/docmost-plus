@@ -7,9 +7,9 @@ import {
   Text,
   UnstyledButton,
   useComputedColorScheme,
+  useMantineTheme,
 } from "@mantine/core";
 import {
-  IconCheck,
   IconDownload,
   IconPlayerPauseFilled,
   IconPlayerPlayFilled,
@@ -21,7 +21,10 @@ import { getFileUrl } from "@/lib/config.ts";
 import { formatBytes } from "@/lib";
 import { getAudioFileName, isInternalFileUrl } from "@docmost/editor-ext";
 import { RadioMenuItem } from "@/components/ui/radio-menu-item";
+import { OptionCheck } from "@/components/ui/option-check";
+import clsx from "clsx";
 import classes from "./audio-view.module.css";
+import { PrintLabel } from "../common/print-label";
 import { useTranslation } from "react-i18next";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -44,6 +47,7 @@ function formatTime(seconds: number): string {
 
 export default function AudioView(props: NodeViewProps) {
   const { t } = useTranslation();
+  const theme = useMantineTheme();
   const { node } = props;
   const { src, name, size, placeholder } = node.attrs;
   const colorScheme = useComputedColorScheme("light");
@@ -114,7 +118,7 @@ export default function AudioView(props: NodeViewProps) {
   return (
     <NodeViewWrapper data-drag-handle>
       <div
-        className={classes.audioCard}
+        className={clsx(classes.audioCard, "print-hide")}
         role="group"
         aria-label={fileName || t("Audio")}
       >
@@ -202,7 +206,7 @@ export default function AudioView(props: NodeViewProps) {
                 label={formatTime}
                 disabled={!canPlay || !hasDuration}
                 thumbLabel={t("Seek")}
-                color={colorScheme === "dark" ? "blue.4" : "blue.6"}
+                color={colorScheme === "dark" ? `${theme.primaryColor}.4` : `${theme.primaryColor}.6`}
               />
               <Text component="span" size="xs" c="dimmed" className={classes.time}>
                 {hasDuration ? formatTime(duration) : "--:--"}
@@ -229,9 +233,8 @@ export default function AudioView(props: NodeViewProps) {
                   component={RadioMenuItem}
                   aria-checked={value === rate}
                   onClick={() => changeRate(value)}
-                  rightSection={
-                    value === rate ? <IconCheck size={14} aria-hidden /> : null
-                  }
+                  rightSection={value === rate ? <OptionCheck /> : null}
+                  fw={value === rate ? 500 : undefined}
                 >
                   {value}×
                 </Menu.Item>
@@ -267,6 +270,7 @@ export default function AudioView(props: NodeViewProps) {
           )}
         </div>
       </div>
+      {fileName && <PrintLabel label={t("Audio: {{name}}", { name: fileName })} />}
     </NodeViewWrapper>
   );
 }

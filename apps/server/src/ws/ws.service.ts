@@ -7,7 +7,10 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { Server, Socket } from 'socket.io';
+import { validate as isValidUUID } from 'uuid';
+import type { Page } from '@docmost/db/types/entity.types';
 import { PagePermissionRepo } from '@docmost/db/repos/page/page-permission.repo';
+import { PageRepo } from '@docmost/db/repos/page/page.repo';
 import { SpaceMemberRepo } from '@docmost/db/repos/space/space-member.repo';
 import { UserRepo } from '@docmost/db/repos/user/user.repo';
 import { UserSessionRepo } from '@docmost/db/repos/session/user-session.repo';
@@ -21,6 +24,7 @@ import {
   getSessionRoomName,
   getSpaceRoomName,
   getUserRoomName,
+  toTreeEvent,
 } from './ws.utils';
 import { BaseRealtimeBridge } from './base-realtime.bridge';
 
@@ -36,6 +40,7 @@ export class WsService {
     private readonly baseRealtime: BaseRealtimeBridge,
     private readonly userRepo: UserRepo,
     private readonly userSessionRepo: UserSessionRepo,
+    private readonly pageRepo: PageRepo,
   ) {}
 
   setServer(server: Server): void {
@@ -87,29 +92,51 @@ export class WsService {
     }
 
     if (data.operation === 'refetchRootTreeNodeEvent') {
-      client.broadcast.to(room).emit('message', data);
-      return;
-    }
-
-    const hasRestrictions = await this.spaceHasRestrictions(data.spaceId);
-    if (!hasRestrictions) {
-      client.broadcast.to(room).emit('message', data);
+      client.broadcast.to(room).emit('message', {
+        operation: data.operation,
+        spaceId: data.spaceId,
+      });
       return;
     }
 
     const pageId = this.extractPageId(data);
-    if (!pageId) {
+    if (!isValidUUID(pageId)) {
       return;
     }
 
-    const isRestricted =
-      await this.pagePermissionRepo.hasRestrictedAncestor(pageId);
-    if (!isRestricted) {
-      client.broadcast.to(room).emit('message', data);
+    const page = await this.pageRepo.findById(pageId, {
+      includeHasChildren:
+        data.operation === 'addTreeNode' || data.operation === 'moveTreeNode',
+    });
+    const isDelete = data.operation === 'deleteTreeNode';
+    if (page?.spaceId !== data.spaceId || !!page.deletedAt !== isDelete) {
       return;
     }
 
-    await this.broadcastToAuthorizedUsers(room, client.id, pageId, data);
+    const event = toTreeEvent(data, page);
+    const hasRestrictions = await this.spaceHasRestrictions(data.spaceId);
+    if (!hasRestrictions) {
+      client.broadcast.to(room).emit('message', event);
+      return;
+    }
+
+    // also decides who receives the event, so never from the cache
+    const { hasAnyRestriction, canEdit } =
+      await this.pagePermissionRepo.canUserEditPage(
+        client.data.userId,
+        page.id,
+        { skipCache: true },
+      );
+    if (!canEdit) {
+      return;
+    }
+
+    if (!hasAnyRestriction) {
+      client.broadcast.to(room).emit('message', event);
+      return;
+    }
+
+    await this.broadcastToAuthorizedUsers(room, client.id, page.id, event);
   }
 
   async invalidateSpaceRestrictionCache(spaceId: string): Promise<void> {
@@ -125,33 +152,67 @@ export class WsService {
     }
   }
 
-  async emitCommentEvent(
+  async emitPageEvent(
     spaceId: string,
     pageId: string,
     data: any,
   ): Promise<void> {
-    const room = getSpaceRoomName(spaceId);
+    try {
+      const room = getSpaceRoomName(spaceId);
 
-    const hasRestrictions = await this.spaceHasRestrictions(spaceId);
-    if (!hasRestrictions) {
-      this.server.to(room).emit('message', data);
-      return;
+      const hasRestrictions = await this.spaceHasRestrictions(spaceId);
+      if (!hasRestrictions) {
+        this.server.to(room).emit('message', data);
+        return;
+      }
+
+      const isRestricted =
+        await this.pagePermissionRepo.hasRestrictedAncestor(pageId);
+      if (!isRestricted) {
+        this.server.to(room).emit('message', data);
+        return;
+      }
+
+      await this.broadcastToAuthorizedUsers(room, null, pageId, data);
+    } catch (err) {
+      this.logger.warn({ err, pageId }, 'Could not notify page viewers');
     }
-
-    const isRestricted =
-      await this.pagePermissionRepo.hasRestrictedAncestor(pageId);
-    if (!isRestricted) {
-      this.server.to(room).emit('message', data);
-      return;
-    }
-
-    await this.broadcastToAuthorizedUsers(room, null, pageId, data);
   }
 
-  async emitToUsers(userIds: string[], data: any): Promise<void> {
+  async emitPageEventToUsers(
+    page: Pick<Page, 'id' | 'spaceId'>,
+    userIds: string[],
+    data: any,
+  ): Promise<void> {
     if (userIds.length === 0) return;
-    const rooms = userIds.map((id) => getUserRoomName(id));
-    this.server.to(rooms).emit('message', data);
+
+    const members = await this.spaceMemberRepo.getUserIdsWithSpaceAccess(
+      userIds,
+      page.spaceId,
+    );
+    if (members.size === 0) return;
+
+    const viewers = await this.pagePermissionRepo.getUserIdsWithPageAccess(
+      page.id,
+      [...members],
+    );
+    if (viewers.length === 0) return;
+
+    this.server.to(viewers.map(getUserRoomName)).emit('message', data);
+  }
+
+  notifyAccessChanged(userIds: string[], spaceIds: string[]): void {
+    const rooms = [
+      ...userIds.map(getUserRoomName),
+      ...spaceIds.map(getSpaceRoomName),
+    ];
+    // Clients recheck their own queries. A recipient may have just lost access.
+    if (rooms.length === 0) return;
+    try {
+      this.server?.to(rooms).emit('message', { operation: 'accessChanged' });
+    } catch (err) {
+      this.logger.error({ err }, 'Failed to notify clients of access changes');
+    }
   }
 
   disconnectUser(userId: string): void {
@@ -172,9 +233,11 @@ export class WsService {
   async removeUsersWithoutSpaceAccess(
     userIds: string[],
     spaceIds: string[],
+    opts?: { lostPageGrants: boolean },
   ): Promise<void> {
     if (userIds.length === 0) return;
 
+    const affected = new Set(opts?.lostPageGrants ? userIds : []);
     for (const spaceId of spaceIds) {
       try {
         const usersWithAccess =
@@ -186,6 +249,7 @@ export class WsService {
           (id) => !usersWithAccess.has(id),
         );
         if (revokedUserIds.length === 0) continue;
+        for (const id of revokedUserIds) affected.add(id);
 
         this.server
           .in(revokedUserIds.map((id) => getUserRoomName(id)))
@@ -200,6 +264,18 @@ export class WsService {
           `Failed to remove revoked users from space ${spaceId} rooms`,
         );
       }
+    }
+    this.refreshUserNotifications([...affected]);
+  }
+
+  refreshUserNotifications(userIds: string[]): void {
+    if (userIds.length === 0) return;
+    try {
+      this.server
+        .to(userIds.map(getUserRoomName))
+        .emit('notification', { refresh: true });
+    } catch (err) {
+      this.logger.error({ err }, 'Failed to refresh notification lists');
     }
   }
 

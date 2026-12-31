@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Box,
   Stack,
   NumberInput,
   Select,
-  Switch,
   Text,
   Group,
   TextInput,
@@ -37,11 +37,14 @@ import {
   TIME_FORMAT_LABELS,
 } from "@/ee/base/utils/date-format";
 import { useViewerDateContext } from "@/ee/base/hooks/use-viewer-date-context";
-import { IconCheck } from "@tabler/icons-react";
+import { OptionCheck } from "@/components/ui/option-check";
 import { useTranslation } from "react-i18next";
+import { SettingsSwitchRow } from "@/components/ui/settings-switch-row";
+
+type ConfigurableProperty = Pick<IBaseProperty, "name" | "type" | "typeOptions" | "pageId">;
 
 type PropertyOptionsProps = {
-  property: IBaseProperty;
+  property: ConfigurableProperty;
   onUpdate: (typeOptions: Record<string, unknown>) => void;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -161,7 +164,7 @@ export function PropertyOptions({
 }
 
 type OptionEditorProps = {
-  property: IBaseProperty;
+  property: ConfigurableProperty;
   onUpdate: (typeOptions: Record<string, unknown>) => void;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -428,7 +431,7 @@ function DateOptions({
             justify="space-between"
             style={{ flex: 1 }}
           >
-            <Text size="xs" truncate>
+            <Text size="xs" truncate fw={checked ? 500 : undefined}>
               {option.label}
             </Text>
             <Group gap={6} wrap="nowrap">
@@ -443,41 +446,41 @@ function DateOptions({
                   },
                 )}
               </Text>
-              <IconCheck
-                size={14}
-                color="var(--mantine-color-dimmed)"
+              <Box
+                display="flex"
                 style={{ visibility: checked ? "visible" : "hidden" }}
-              />
+              >
+                <OptionCheck />
+              </Box>
             </Group>
           </Group>
         )}
       />
-      <Switch
+      <SettingsSwitchRow
         ref={includeTimeRef}
-        size="xs"
         label={t("Include time")}
-        aria-label={t("Include time")}
         description={t("Applies to every date in this property")}
         checked={includeTime}
         onChange={(e) => update({ includeTime: e.currentTarget.checked })}
-      />
-      {includeTime && (
-        <Select
-          size="xs"
-          label={t("Time format")}
-          allowDeselect={false}
-          checkIconPosition="right"
-          comboboxProps={comboboxProps}
-          data={(["12h", "24h"] as const).map((format) => ({
-            value: format,
-            label: t(TIME_FORMAT_LABELS[format]),
-          }))}
-          value={timeFormat}
-          onChange={(val) => {
-            if (val && val !== timeFormat) update({ timeFormat: val });
-          }}
-        />
-      )}
+      >
+        {includeTime && (
+          <Select
+            size="xs"
+            label={t("Time format")}
+            allowDeselect={false}
+            checkIconPosition="right"
+            comboboxProps={comboboxProps}
+            data={(["12h", "24h"] as const).map((format) => ({
+              value: format,
+              label: t(TIME_FORMAT_LABELS[format]),
+            }))}
+            value={timeFormat}
+            onChange={(val) => {
+              if (val && val !== timeFormat) update({ timeFormat: val });
+            }}
+          />
+        )}
+      </SettingsSwitchRow>
       {!hideButtons && (
         <OptionsFooter isDirty={isDirty} onCancel={cancel} onSave={handleSave} />
       )}
@@ -512,8 +515,7 @@ function PersonOptions({
 
   return (
     <Stack gap="xs">
-      <Switch
-        size="xs"
+      <SettingsSwitchRow
         label={t("Allow multiple people")}
         checked={allowMultiple}
         onChange={(e) => handleAllowMultipleChange(e.currentTarget.checked)}
@@ -629,8 +631,7 @@ function CheckboxOptions({
 
   return (
     <Stack gap="xs">
-      <Switch
-        size="xs"
+      <SettingsSwitchRow
         label={t("Checked by default")}
         checked={draft.defaultValue === true}
         onChange={(e) =>

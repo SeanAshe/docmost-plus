@@ -1,4 +1,4 @@
-import { SpaceTreeNode } from "@/features/page/tree/types.ts";
+import type { SpaceTreeNode, TreePage } from "@/features/page/tree/types.ts";
 import { IPage } from "@/features/page/types/page.types";
 import { IComment } from "@/features/comment/types/comment.types";
 import { ISpace } from "@/features/space/types/space.types";
@@ -55,7 +55,7 @@ export type AddTreeNodeEvent = {
   spaceId: string;
   payload: {
     parentId: string;
-    index: number;
+    index?: number;
     data: SpaceTreeNode;
     restored?: boolean;
   };
@@ -68,9 +68,9 @@ export type MoveTreeNodeEvent = {
     id: string;
     parentId: string;
     oldParentId: string | null;
-    index: number;
+    index?: number;
     position: string;
-    pageData: Partial<IPage>;
+    pageData: TreePage;
   };
 };
 
@@ -105,6 +105,12 @@ export type SpaceDeletedEvent = {
 };
 
 export type WebSocketEvent =
+  | { operation: "accessChanged" }
+  | {
+      operation: "pagePropertiesChanged";
+      pageId: string;
+      propertyIds?: string[];
+    }
   | InvalidateEvent
   | CommentCreatedEvent
   | CommentUpdatedEvent

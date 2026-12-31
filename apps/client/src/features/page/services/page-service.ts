@@ -6,6 +6,7 @@ import {
   IMovePageToSpace,
   IPage,
   IPageInput,
+  IRecentlyViewedPage,
   SidebarPagesParams,
 } from '@/features/page/types/page.types';
 import { QueryParams } from "@/lib/types";
@@ -28,7 +29,11 @@ export async function createPage(data: Partial<IPage>): Promise<IPage> {
 export async function getPageById(
   pageInput: Partial<IPageInput>,
 ): Promise<IPage> {
-  const req = await api.post<IPage>("/pages/info", pageInput);
+  // The properties panel fetches its own live, permission-aware copy.
+  const req = await api.post<IPage>("/pages/info", {
+    ...pageInput,
+    includeProperties: false,
+  });
   return req.data;
 }
 
@@ -54,8 +59,9 @@ export async function restorePage(pageId: string): Promise<IPage> {
   return response.data;
 }
 
-export async function movePage(data: IMovePage): Promise<void> {
-  await api.post<void>("/pages/move", data);
+export async function movePage(data: IMovePage) {
+  const req = await api.post<Pick<IPage, "updatedAt">>("/pages/move", data);
+  return req.data;
 }
 
 export async function movePageToSpace(data: IMovePageToSpace): Promise<void> {
@@ -101,6 +107,21 @@ export async function getPageBreadcrumbs(
   pageId: string,
 ): Promise<Partial<IPage[]>> {
   const req = await api.post("/pages/breadcrumbs", { pageId });
+  return req.data;
+}
+
+export async function visitPage(pageId: string): Promise<void> {
+  await api.post("/pages/visit", { pageId });
+}
+
+export async function getRecentlyViewedPages(
+  signal: AbortSignal,
+): Promise<IRecentlyViewedPage[]> {
+  const req = await api.post<IRecentlyViewedPage[]>(
+    "/pages/recently-viewed",
+    undefined,
+    { signal },
+  );
   return req.data;
 }
 

@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Label } from '@docmost/db/types/entity.types';
+import { Label, Page } from '@docmost/db/types/entity.types';
 import { LabelRepo, LabelType } from '@docmost/db/repos/label/label.repo';
 import { InjectKysely } from 'nestjs-kysely';
-import { KyselyDB } from '@docmost/db/types/kysely.types';
+import { KyselyDB, KyselyTransaction } from '@docmost/db/types/kysely.types';
 import { executeTx } from '@docmost/db/utils';
 import { PaginationOptions } from '@docmost/db/pagination/pagination-options';
-import { PagePermissionRepo } from '@docmost/db/repos/page/page-permission.repo';
+import { WsService } from '../../ws/ws.service';
 import { normalizeLabelName } from './utils';
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { EventName } from "src/common/events/event.contants";
@@ -14,21 +14,22 @@ import { EventName } from "src/common/events/event.contants";
 export class LabelService {
   constructor(
     private readonly labelRepo: LabelRepo,
-    private readonly pagePermissionRepo: PagePermissionRepo,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ws: WsService,
     @InjectKysely() private readonly db: KyselyDB,
   ) {}
 
   async addLabelsToPage(
-    pageId: string,
+    page: Pick<Page, 'id' | 'spaceId' | 'workspaceId'>,
     names: string[],
-    workspaceId: string,
   ): Promise<Label[]> {
+    const { id: pageId, workspaceId } = page;
     const attached: Label[] = [];
     await executeTx(this.db, async (trx) => {
-      for (const name of names) {
+      // one order for all calls, so parallel ones sharing labels don't deadlock
+      for (const name of names.map(normalizeLabelName).sort()) {
         const label = await this.labelRepo.findOrCreate(
-          name.trim(),
+          name,
           workspaceId,
           LabelType.PAGE,
           trx,
@@ -38,45 +39,77 @@ export class LabelService {
       }
     });
 
-    this.eventEmitter.emit(EventName.PAGE_UPDATED, {
-      pageIds: [pageId],
-      workspaceId: workspaceId,
-    });
-    
+    this.notifyPageLabelsChanged(page);
+
     return attached;
   }
 
   async removeLabelFromPage(
-    pageId: string,
+    page: Pick<Page, 'id' | 'spaceId' | 'workspaceId'>,
     labelId: string,
-    workspaceId: string,
   ): Promise<void> {
     await executeTx(this.db, async (trx) => {
       const label = await this.labelRepo.findById(labelId, trx);
-      if (!label || label.workspaceId !== workspaceId) {
+      if (!label || label.workspaceId !== page.workspaceId) {
         throw new NotFoundException('Label not found');
       }
 
-      await this.labelRepo.removeLabelFromPage(
-        pageId,
-        labelId,
-        workspaceId,
-        trx,
-      );
+      await this.detachLabel(page, labelId, trx);
+    });
 
-      const count = await this.labelRepo.getLabelPageCount(
-        labelId,
-        workspaceId,
-        trx,
+    this.notifyPageLabelsChanged(page);
+  }
+
+  async removeLabelsFromPage(
+    page: Pick<Page, 'id' | 'spaceId' | 'workspaceId'>,
+    names: string[],
+  ): Promise<void> {
+    await executeTx(this.db, async (trx) => {
+      // locked, so a label being added to another page isn't deleted as unused
+      const labels = await this.labelRepo.findByNamesAndWorkspace(
+        names,
+        page.workspaceId,
+        LabelType.PAGE,
+        { withLock: true, trx },
       );
-      if (count === 0) {
-        await this.labelRepo.deleteLabel(labelId, workspaceId, trx);
+      for (const label of labels) {
+        await this.detachLabel(page, label.id, trx);
       }
     });
 
+    this.notifyPageLabelsChanged(page);
+  }
+
+  private async detachLabel(
+    page: Pick<Page, 'id' | 'workspaceId'>,
+    labelId: string,
+    trx: KyselyTransaction,
+  ): Promise<void> {
+    const { id: pageId, workspaceId } = page;
+    await this.labelRepo.removeLabelFromPage(pageId, labelId, workspaceId, trx);
+
+    const count = await this.labelRepo.getLabelPageCount(
+      labelId,
+      workspaceId,
+      trx,
+    );
+    if (count === 0) {
+      await this.labelRepo.deleteLabel(labelId, workspaceId, trx);
+    }
+  }
+
+  private notifyPageLabelsChanged(
+    page: Pick<Page, 'id' | 'spaceId' | 'workspaceId'>,
+  ) {
     this.eventEmitter.emit(EventName.PAGE_UPDATED, {
-      pageIds: [pageId],
-      workspaceId: workspaceId,
+      pageIds: [page.id],
+      workspaceId: page.workspaceId,
+    });
+    void this.ws.emitPageEvent(page.spaceId, page.id, {
+      operation: 'invalidate',
+      entity: ['page-labels'],
+      id: page.id,
+      spaceId: page.spaceId,
     });
   }
 
@@ -90,12 +123,7 @@ export class LabelService {
     type: LabelType,
     pagination: PaginationOptions,
   ) {
-    return this.labelRepo.findLabels(
-      workspaceId,
-      userId,
-      type,
-      pagination,
-    );
+    return this.labelRepo.findLabels(workspaceId, userId, type, pagination);
   }
 
   async findPagesByLabel(
@@ -107,19 +135,7 @@ export class LabelService {
       pagination: PaginationOptions;
     },
   ) {
-    const result = await this.labelRepo.findPagesByLabelId(labelId, userId, opts);
-    if (result.items.length === 0) return result;
-
-    const accessibleIds = await this.pagePermissionRepo.filterAccessiblePageIds({
-      pageIds: result.items.map((p) => p.id),
-      userId,
-      spaceId: opts.spaceId,
-    });
-    const accessible = new Set(accessibleIds);
-    return {
-      items: result.items.filter((p) => accessible.has(p.id)),
-      meta: result.meta,
-    };
+    return this.labelRepo.findPagesByLabelId(labelId, userId, opts);
   }
 
   async getLabelInfo(
@@ -139,11 +155,7 @@ export class LabelService {
     // Uniform response shape.
     // We don't want to expose whether the label row exists
     const usageCount = label
-      ? await this.labelRepo.getLabelPageCountForUser(
-          label.id,
-          userId,
-          spaceId,
-        )
+      ? await this.labelRepo.getLabelPageCountForUser(label.id, userId, spaceId)
       : 0;
 
     return {

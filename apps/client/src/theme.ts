@@ -3,12 +3,17 @@ import {
   createTheme,
   CSSVariablesResolver,
   MantineColorsTuple,
+  Menu,
   MenuSub,
+  mergeThemeOverrides,
   Portal,
+  ScrollArea,
   Tabs,
   Tooltip,
   v8CssVariablesResolver,
 } from "@mantine/core";
+import { withDocmostCssVariables } from "@/theme/css-variables";
+import { docmostThemeOverride } from "@/theme/theme-override";
 
 // Without a target every Portal finds the shared node with a document-wide
 // querySelector, and each closed tooltip and popover on a page mounts one.
@@ -43,11 +48,12 @@ const red: MantineColorsTuple = [
   "#93151b",
 ];
 
-export const theme = createTheme({
+const docmostTheme = createTheme({
   colors: {
     blue,
     red,
   },
+  primaryColor: "blue",
   defaultRadius: 'sm',
   components: {
     Portal: Portal.extend({
@@ -62,6 +68,10 @@ export const theme = createTheme({
     MenuSub: MenuSub.extend({
       defaultProps: { openDelay: 120 },
     }),
+    // Lets long names in a menu row truncate inside the row instead of pushing past the menu edge.
+    Menu: Menu.extend({
+      styles: { itemLabel: { minWidth: 0 } },
+    }),
     // Size badges to their content; fit-content collapses inside table cells.
     Badge: Badge.extend({
       styles: (_theme, props) => ({
@@ -69,6 +79,15 @@ export const theme = createTheme({
           props.fullWidth || props.circle
             ? {}
             : { width: "max-content", maxWidth: "100%" },
+      }),
+    }),
+    // Keep vertical-only lists at their own width; Autosize widens content to its longest unbroken word.
+    ScrollArea: ScrollArea.extend({
+      styles: (_theme, props) => ({
+        content:
+          props.scrollbars === "y"
+            ? { minWidth: "100%", overflowWrap: "anywhere" }
+            : {},
       }),
     }),
     Tabs: Tabs.extend({
@@ -100,7 +119,9 @@ export const theme = createTheme({
   ***/
 });
 
-export const mantineCssResolver: CSSVariablesResolver = (theme) => ({
+export const theme = mergeThemeOverrides(docmostTheme, docmostThemeOverride);
+
+const docmostCssResolver: CSSVariablesResolver = (theme) => ({
   variables: {
     ...v8CssVariablesResolver(theme).variables,
     "--input-error-size": theme.fontSizes.sm,
@@ -145,8 +166,7 @@ export const mantineCssResolver: CSSVariablesResolver = (theme) => ({
     ...v8CssVariablesResolver(theme).dark,
     "--mantine-color-dark-light-color": "var(--mantine-color-gray-4)",
     "--mantine-color-dark-light-hover": "var(--mantine-color-default-hover)",
-    // Mantine's dark placeholder (dark.3, about 2.8:1) fails WCAG AA 4.5:1.
-    // #9a9a9a gives 4.83:1 on dark.6 popovers and 5.52:1 on the dark.7 body.
-    "--mantine-color-placeholder": "#9a9a9a",
   },
 });
+
+export const mantineCssResolver = withDocmostCssVariables(docmostCssResolver);

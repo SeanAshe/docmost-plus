@@ -246,7 +246,7 @@ export function FormFieldControl({
                 tabIndex={rovingTabIndex(choices, choice.id, selected)}
                 onClick={() => onChange(choice.id)}
               >
-                <Radio.Indicator size="sm" />
+                <Radio.Indicator size="sm" className={classes.radioIndicator} />
                 <span className={classes.optionLabel}>{choice.name}</span>
               </Radio.Card>
             ))}
@@ -308,7 +308,7 @@ export function FormFieldControl({
                   )
                 }
               >
-                <Checkbox.Indicator size="sm" radius="sm" />
+                <Checkbox.Indicator size="sm" />
                 <span className={classes.optionLabel}>{choice.name}</span>
               </Checkbox.Card>
             );
@@ -401,7 +401,7 @@ export function FormFieldControl({
             {...labelling}
             onClick={() => onChange(value !== true)}
           >
-            <Checkbox.Indicator size="sm" radius="sm" />
+            <Checkbox.Indicator size="sm" />
             <span className={classes.optionLabel}>{t("Yes")}</span>
           </Checkbox.Card>
         </div>,

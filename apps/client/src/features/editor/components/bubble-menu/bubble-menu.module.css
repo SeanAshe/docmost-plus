@@ -41,6 +41,7 @@
 [data-fixed-toolbar] .control,
 .menuItem {
   border: none;
+  box-shadow: none;
   border-radius: 5px;
   background-color: transparent;
   color: light-dark(#37352f, var(--mantine-color-dark-0));
@@ -49,7 +50,7 @@
     &:where(:not(:disabled, [data-disabled])) {
       background-color: light-dark(
         var(--mantine-color-gray-1),
-        var(--mantine-color-dark-5)
+        var(--dds-hover-ghost)
       );
       color: light-dark(var(--mantine-color-gray-9), var(--mantine-color-white));
     }
@@ -80,7 +81,7 @@
   &:is(:focus, [data-menu-active], [data-selected]) {
     background-color: light-dark(
       var(--mantine-color-gray-1),
-      var(--mantine-color-dark-5)
+      var(--dds-hover-ghost)
     );
     color: light-dark(var(--mantine-color-gray-9), var(--mantine-color-white));
   }
@@ -103,7 +104,7 @@
 
 .bubbleMenu .active,
 .bubbleMenu .active:hover {
-  color: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-3));
+  color: light-dark(var(--mantine-primary-color-8), var(--mantine-primary-color-3));
 }
 
 .menuLabel {
@@ -154,6 +155,23 @@
     color: light-dark(#37352f, var(--mantine-color-dark-0));
   }
 
+  &[data-text-color] {
+    color: var(--text-color);
+
+    @mixin dark {
+      color: var(--text-color-dark, var(--text-color));
+    }
+  }
+
+  &[data-highlight-color] {
+    background-color: var(--highlight-color);
+
+    @mixin dark {
+      color: var(--mantine-color-dark-0);
+      background-color: var(--highlight-color-dark, var(--highlight-color));
+    }
+  }
+
   &[aria-pressed="true"] {
     box-shadow:
       0 0 0 2px var(--swatch-gap),
@@ -164,7 +182,7 @@
     outline: none;
     box-shadow:
       0 0 0 2px var(--swatch-gap),
-      0 0 0 4px var(--mantine-color-blue-6);
+      0 0 0 4px var(--mantine-primary-color-6);
   }
 }
 
@@ -192,6 +210,10 @@
   height: rem(3px);
   border-radius: rem(1px);
   background-color: var(--text-color, currentColor);
+
+  @mixin dark {
+    background-color: var(--text-color-dark, var(--text-color, currentColor));
+  }
 }
 
 .importedTextColor {

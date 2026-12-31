@@ -12,12 +12,11 @@ import { Superscript } from "@tiptap/extension-superscript";
 import SubScript from "@tiptap/extension-subscript";
 import { Typography } from "@tiptap/extension-typography";
 import { TextStyle } from "@tiptap/extension-text-style";
-import { Youtube } from "@tiptap/extension-youtube";
 import SlashCommand, {
   SlashCommandExtension as Command,
 } from "@/features/editor/extensions/slash-command";
 import renderItems from "@/features/editor/components/slash-menu/render-items";
-import getSuggestionItems from "@/features/editor/components/slash-menu/menu-items";
+import getSuggestionItems, { TEMPLATE_EXCLUDED_SLASH_ITEMS } from "@/features/editor/components/slash-menu/menu-items";
 import { Collaboration, isChangeOrigin } from "@tiptap/extension-collaboration";
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
 import { HocuspocusProvider } from "@hocuspocus/provider";
@@ -66,6 +65,8 @@ import {
   IntegrationMention,
   LinkCard,
   LinkMention,
+  CloudFile,
+  CloudFolder,
   MicrosoftFile,
   MicrosoftFolder,
   Columns,
@@ -83,6 +84,8 @@ import {
   Tab,
   TabLabel,
   TabPanel,
+  HtmlBlock,
+  Youtube,
 } from "@docmost/editor-ext";
 import {
   randomElement,
@@ -108,6 +111,7 @@ import AudioView from "@/features/editor/components/audio/audio-view.tsx";
 import AttachmentView from "@/features/editor/components/attachment/attachment-view.tsx";
 import CodeBlockView from "@/features/editor/components/code-block/code-block-view.tsx";
 import EmbedView from "@/features/editor/components/embed/embed-view.tsx";
+import { HtmlBlockView } from "@/ee/html-block/components/html-block-view";
 import PdfView from "@/features/editor/components/pdf/pdf-view.tsx";
 import SubpagesView from "@/features/editor/components/subpages/subpages-view.tsx";
 import RecentlyUpdatedView from "@/features/editor/components/recently-updated/recently-updated-view.tsx";
@@ -125,9 +129,10 @@ import TransclusionReferenceView from "@/features/editor/components/transclusion
 import { BaseEmbedView } from "@/features/editor/components/base-embed/base-embed-view.tsx";
 import { isCalendarEventDrag } from "@/ee/base/components/calendar/calendar-frame";
 import { isTimelinePress } from "@/ee/base/components/timeline/timeline-press";
+import { StorageNodeView } from "@/features/cloud-storage/storage-node-view";
 import MicrosoftFileView from "@/features/editor/components/microsoft/microsoft-file-view.tsx";
 import MicrosoftFolderView from "@/features/editor/components/microsoft/microsoft-folder-view.tsx";
-import { common, createLowlight } from "lowlight";
+import { common, createLowlight, type AutoOptions } from "lowlight";
 import plaintext from "highlight.js/lib/languages/plaintext";
 import powershell from "highlight.js/lib/languages/powershell";
 import abap from "highlightjs-sap-abap";
@@ -138,6 +143,9 @@ import clojure from "highlight.js/lib/languages/clojure";
 import fortran from "highlight.js/lib/languages/fortran";
 import haskell from "highlight.js/lib/languages/haskell";
 import scala from "highlight.js/lib/languages/scala";
+import dart from "highlight.js/lib/languages/dart";
+import hcl from "@/features/editor/extensions/hcl-language.ts";
+import bicep from "@/features/editor/extensions/bicep-language.ts";
 import mentionRenderItems from "@/features/editor/components/mention/mention-suggestion.ts";
 import { ReactNodeViewRenderer, ReactMarkViewRenderer } from "@tiptap/react";
 import MentionView from "@/features/editor/components/mention/mention-view.tsx";
@@ -148,7 +156,7 @@ import { DiagramClipboard } from "./diagram-clipboard";
 import EmojiCommand from "./emoji-command";
 import { countWords } from "alfaaz";
 import AutoJoiner from "@/features/editor/extensions/autojoiner.ts";
-import GlobalDragHandle from "@/features/editor/extensions/drag-handle.ts";
+import { BlockDrop } from "@/features/editor/extensions/drag-handle.ts";
 import { CleanStyles } from "@/features/editor/extensions/clean-styles.ts";
 import {
   getDiagramPlugins,
@@ -170,6 +178,21 @@ lowlight.register("clojure", clojure);
 lowlight.register("fortran", fortran);
 lowlight.register("haskell", haskell);
 lowlight.register("scala", scala);
+lowlight.register("dart", dart);
+lowlight.register("hcl", hcl);
+lowlight.register("terraform", hcl);
+lowlight.registerAlias("terraform", "tf");
+lowlight.register("bicep", bicep);
+
+// bicep's grammar scores any code as bicep, and terraform repeats hcl
+const autoDetectLanguages = lowlight
+  .listLanguages()
+  .filter((name) => name !== "bicep" && name !== "terraform");
+const codeBlockLowlight = {
+  ...lowlight,
+  highlightAuto: (value: string, options?: AutoOptions) =>
+    lowlight.highlightAuto(value, { ...options, subset: autoDetectLanguages }),
+};
 
 // @ts-ignore
 export const mainExtensions = [
@@ -288,10 +311,7 @@ export const mainExtensions = [
   }),
   Typography,
   TrailingNode,
-  GlobalDragHandle.configure({
-    customNodes: ["transclusionSource", "transclusionReference", "tabPanel"],
-    atomNodes: ["base"],
-  }),
+  BlockDrop,
   TextStyle,
   Color,
   SlashCommand,
@@ -371,6 +391,8 @@ export const mainExtensions = [
   }),
   TiptapVideo.configure({
     view: VideoView,
+    printLabel: (name: string) =>
+      name ? i18n.t("Video: {{name}}", { name }) : i18n.t("Video"),
     resize: {
       enabled: true,
       directions: ["left", "right"],
@@ -391,7 +413,7 @@ export const mainExtensions = [
   CustomCodeBlock.configure({
     view: CodeBlockView,
     //@ts-ignore
-    lowlight,
+    lowlight: codeBlockLowlight,
     enableTabIndentation: true,
     tabSize: 2,
     HTMLAttributes: {
@@ -422,6 +444,9 @@ export const mainExtensions = [
   Embed.configure({
     view: EmbedView,
   }),
+  HtmlBlock.configure({
+    view: HtmlBlockView,
+  }),
   TiptapPdf.configure({
     view: PdfView,
   }),
@@ -451,6 +476,8 @@ export const mainExtensions = [
   IntegrationPasteMenuExtension,
   LinkPasteMenuExtension,
   BasePasteMenuExtension,
+  CloudFile.configure({ view: StorageNodeView }),
+  CloudFolder.configure({ view: StorageNodeView }),
   MicrosoftFile.configure({
     view: MicrosoftFileView,
   }),
@@ -518,16 +545,6 @@ export const mainExtensions = [
 ] as any;
 
 type CollabExtensions = (provider: HocuspocusProvider, user: IUser) => any[];
-
-const TEMPLATE_EXCLUDED_SLASH_ITEMS = new Set([
-  "Synced block",
-  "Base (Inline)",
-  "Kanban",
-  "Calendar",
-  "Timeline",
-  "Form",
-  "SharePoint file"
-]);
 
 const TemplateSlashCommand = Command.configure({
   suggestion: {

@@ -5,7 +5,6 @@ import { Superscript } from '@tiptap/extension-superscript';
 import SubScript from '@tiptap/extension-subscript';
 import { Typography } from '@tiptap/extension-typography';
 import { TextStyle } from '@tiptap/extension-text-style';
-import { Youtube } from '@tiptap/extension-youtube';
 import { TaskList, TaskItem } from '@tiptap/extension-list';
 import {
   Heading,
@@ -35,6 +34,7 @@ import {
   getDiagramTypes,
   Embed,
   Mention,
+  Youtube,
   Subpages,
   RecentlyUpdated,
   ItemsByLabel,
@@ -66,15 +66,19 @@ import {
   TabPanel,
   MicrosoftFile,
   MicrosoftFolder,
+  CloudFile,
+  CloudFolder,
+  HtmlBlock,
 } from '@docmost/editor-ext';
 import {
   extensions as coreExtensions,
-  generateText,
-  getSchema,
+  getText,
+  getTextSerializersFromSchema,
   JSONContent,
   type Extensions,
 } from '@tiptap/core';
 import { generateHTML, generateJSON } from '../common/helpers/prosemirror/html';
+import { getDocumentSchema } from '../common/helpers/prosemirror/schema';
 import { collapseBlankLines } from '../common/helpers';
 // @tiptap/html library works best for generating prosemirror json state but not HTML
 // see: https://github.com/ueberdosis/tiptap/issues/5352
@@ -160,6 +164,7 @@ export const tiptapExtensions = [
   TransclusionSource,
   TransclusionReference,
   BaseEmbed,
+  HtmlBlock,
   Footnotes,
   Footnote,
   FootnoteReference,
@@ -169,6 +174,8 @@ export const tiptapExtensions = [
   LinkMention,
   MicrosoftFile,
   MicrosoftFolder,
+  CloudFile,
+  CloudFolder,
 ] as any;
 
 export const templateExtensions: Extensions = [
@@ -199,10 +206,13 @@ const linkPreviewText = ({ node }: { node: Node }) =>
   [node.attrs.title, node.attrs.url].filter(Boolean).join(' ');
 
 export function jsonToText(tiptapJson: JSONContent) {
+  const schema = getDocumentSchema(templateExtensions);
   // Public search snippets use this stored text before the page is rendered.
   return collapseBlankLines(
-    generateText(tiptapJson, templateExtensions, {
+    getText(Node.fromJSON(schema, tiptapJson), {
+      blockSeparator: '\n\n',
       textSerializers: {
+        ...getTextSerializersFromSchema(schema),
         itemsByLabel: () => '',
         linkCard: linkPreviewText,
         linkMention: linkPreviewText,
@@ -215,7 +225,7 @@ export function parseDocumentJson(
   content: JSONContent,
   extensions: Extensions = tiptapExtensions,
 ) {
-  const schema = getSchema(extensions);
+  const schema = getDocumentSchema(extensions);
   try {
     return { content, node: Node.fromJSON(schema, content) };
   } catch (error) {
@@ -223,7 +233,9 @@ export function parseDocumentJson(
       error instanceof RangeError &&
       error.message.includes('Unknown node type')
     ) {
-      Logger.warn('Stripping unknown node types from document:', error.message);
+      Logger.warn(
+        `Stripping unknown node types from document: ${error.message}`,
+      );
       const cleaned = stripUnknownNodes(content, schema);
       return { content: cleaned, node: Node.fromJSON(schema, cleaned) };
     }
@@ -273,7 +285,7 @@ function stripUnknownNodes(
   }
 
   // Check if this node is unknown AFTER processing children
-  if (json.type && !schema.nodes[json.type]) {
+  if (!json.type || !schema.nodes[json.type]) {
     const label = json.attrs?.name;
     if (json.type === 'templateVariable' && typeof label === 'string' && label) {
       return { type: 'text', text: label, ...(json.marks && { marks: json.marks }) };

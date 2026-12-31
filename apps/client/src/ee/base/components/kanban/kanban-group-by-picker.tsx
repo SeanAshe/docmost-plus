@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { IBase, IBaseView } from "@/ee/base/types/base.types";
 import { useUpdateViewMutation } from "@/ee/base/queries/base-view-query";
 import { useKanbanColumns } from "@/ee/base/hooks/use-kanban-columns";
-import { choiceColor } from "@/ee/base/components/cells/choice-color";
+import { choiceColor, NO_COLOR_DOT } from "@/ee/base/components/cells/choice-color";
 import cellClasses from "@/ee/base/styles/cells.module.css";
 
 type KanbanGroupByPickerProps = {
@@ -57,6 +57,7 @@ export function KanbanGroupByPicker({ base, view, pageId, children }: KanbanGrou
           <Select
             size="xs"
             placeholder={t("Select a property")}
+            aria-label={t("Group by")}
             data={data}
             value={view.config?.groupByPropertyId ?? null}
             onChange={handleChange}
@@ -71,7 +72,7 @@ export function KanbanGroupByPicker({ base, view, pageId, children }: KanbanGrou
                 {allGroups.map((g) => {
                   const dotColor = g.color
                     ? (choiceColor(g.color).color as string)
-                    : "light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3))";
+                    : NO_COLOR_DOT;
                   return (
                     <UnstyledButton
                       key={g.key}
@@ -96,6 +97,7 @@ export function KanbanGroupByPicker({ base, view, pageId, children }: KanbanGrou
                         </Text>
                       </Group>
                       <Switch
+                        aria-label={g.isNoValue ? t("No value") : g.name}
                         size="xs"
                         checked={!g.hidden}
                         onChange={() => {}}

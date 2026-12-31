@@ -14,8 +14,6 @@ import {
   IconPaperclip,
   IconPresentation,
   IconPrinter,
-  IconStar,
-  IconStarFilled,
   IconTrash,
   IconWifiOff,
 } from "@tabler/icons-react";
@@ -59,11 +57,14 @@ import {
   useAddFavoriteMutation,
   useRemoveFavoriteMutation,
 } from "@/features/favorite/queries/favorite-query";
+import { FavoriteIcon } from "@/features/favorite/components/favorite-icon";
 import {
   useWatchStatusQuery,
   useWatchPageMutation,
   useUnwatchPageMutation,
 } from "@/features/page/queries/watcher-query";
+import { PageAnalyticsMenuItem } from "@/ee/analytics/components/page-analytics-menu-item";
+import { useAnalyticsDisabled } from "@/ee/analytics/hooks/use-analytics-disabled";
 import { useExportDisabled } from "@/ee/security/hooks/use-export-disabled.ts";
 import { usePrintBlockReason } from "@/ee/security/hooks/use-disable-print.ts";
 
@@ -167,6 +168,8 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
   );
   // also set by bases and synced blocks embedded from other spaces
   const printBlockReason = usePrintBlockReason();
+  const canViewAnalytics =
+    !useAnalyticsDisabled() && page?.permissions?.canViewAnalytics === true;
   const { openDeleteModal } = useDeletePageModal();
   const { handleDelete } = useTreeMutation(page?.spaceId ?? "");
   const [exportOpened, { open: openExportModal, close: closeExportModal }] =
@@ -297,13 +300,7 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
           )}
 
           <Menu.Item
-            leftSection={
-              isFavorited ? (
-                <IconStarFilled size={16} color="var(--mantine-color-yellow-5)" />
-              ) : (
-                <IconStar size={16} />
-              )
-            }
+            leftSection={<FavoriteIcon favorited={isFavorited} />}
             onClick={handleToggleFavorite}
           >
             {isFavorited ? t("Remove from favorites") : t("Add to favorites")}
@@ -342,6 +339,13 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
             >
               {t("Page history")}
             </Menu.Item>
+          )}
+
+          {(!readOnly || canViewAnalytics) && (
+            <PageAnalyticsMenuItem
+              pageId={page?.id}
+              canView={canViewAnalytics}
+            />
           )}
 
           {!page?.isBase && (
@@ -441,11 +445,13 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
                 position="left-start"
               >
                 <div style={{ width: 210 }}>
-                  <Text size="xs" c="dimmed" truncate="end">
-                    {t("Word count: {{wordCount}}", {
-                      wordCount: pageEditor?.storage?.characterCount?.words(),
-                    })}
-                  </Text>
+                  {!page?.isBase && (
+                    <Text size="xs" c="dimmed" truncate="end">
+                      {t("Word count: {{wordCount}}", {
+                        wordCount: pageEditor?.storage?.characterCount?.words(),
+                      })}
+                    </Text>
+                  )}
 
                   <Text size="xs" c="dimmed" lineClamp={1}>
                     <Trans

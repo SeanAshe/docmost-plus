@@ -49,7 +49,7 @@ export function PageShareModal({ readOnly }: PageShareModalProps) {
   const isRestricted = page?.permissions?.hasRestriction ?? false;
 
   const { data: share } = useShareForPageQuery(pageId);
-  const isPubliclyShared = !!share;
+  const isPubliclyShared = !!share && !isRestricted;
 
   const { data: restrictionInfo, isLoading: restrictionLoading } =
     usePageRestrictionInfoQuery(opened && hasPagePermissions ? pageId : undefined);
@@ -57,7 +57,7 @@ export function PageShareModal({ readOnly }: PageShareModalProps) {
   return (
     <>
       <Button
-        style={{ border: "none" }}
+        style={{ border: "none", boxShadow: "none" }}
         size="compact-sm"
         c="var(--mantine-color-dark-light-color)"
         leftSection={
