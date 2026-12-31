@@ -1,4 +1,3 @@
-import { once } from 'events';
 import { Readable, Writable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { FastifyInstance } from 'fastify';
@@ -143,15 +142,18 @@ describe('multipart utils', () => {
         fileReceived,
       );
 
-      expect((await failed).message).toBe('Premature close');
-      await expect(settled).rejects.toThrow('Premature close');
+      expect(['Premature close', 'aborted']).toContain((await failed).message);
+      await expect(settled).rejects.toThrow(/Premature close|aborted/);
     });
 
     it('fails the stream when the client left before reading started', async () => {
       let streamFailed: (err: Error) => void;
       const failed = new Promise<Error>((resolve) => (streamFailed = resolve));
+      let resumeReading: () => void;
+      const clientLeft = new Promise<void>((resolve) => (resumeReading = resolve));
       onFile = async (file) => {
-        await once(file.file, 'close');
+        // Unread Node 26 streams may not emit close until they are consumed.
+        await clientLeft;
         return streamMultipartFile(file, (stream) =>
           collect(stream).catch(streamFailed),
         );
@@ -163,8 +165,9 @@ describe('multipart utils', () => {
         Buffer.concat([multipartHead('a.bin'), Buffer.alloc(100, 'a')]),
         fileReceived,
       );
+      resumeReading();
 
-      expect((await failed).message).toBe('Premature close');
+      expect(['Premature close', 'aborted']).toContain((await failed).message);
     });
   });
 

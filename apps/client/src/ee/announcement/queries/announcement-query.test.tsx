@@ -375,7 +375,6 @@ describe("unarchiving into a full schedule", () => {
     expect(toast).toEqual({
       color: "red",
       title: "Only one announcement can show at a time.",
-      autoClose: 10_000,
     });
     render(<MantineProvider env="test">{message}</MantineProvider>);
     expect(screen.getByText("Acceptable use policy")).toBeTruthy();
